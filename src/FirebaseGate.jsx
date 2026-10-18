@@ -9,6 +9,7 @@ import { Account } from './accountContext.js';
 import ThemeToggle from './ThemeToggle.jsx';
 import WorkspaceLoading from './WorkspaceLoading.jsx';
 import Landing from './Landing.jsx';
+import { signedInRoute } from './utils/navigation.js';
 
 export default function FirebaseGate({ children }) {
   const [user, setUser] = useState(null);
@@ -22,7 +23,16 @@ export default function FirebaseGate({ children }) {
   const [retry, setRetry] = useState(0);
   const [showLogin, setShowLogin] = useState(() => window.location.hash === '#/login');
   useEffect(() => {
-    const sync = () => setShowLogin(window.location.hash === '#/login');
+    const sync = () => {
+      if (auth?.currentUser) {
+        const hash = signedInRoute(window.location.hash);
+        if (hash !== window.location.hash) {
+          window.history.replaceState({ ...window.history.state, gstHelperDepth: 0 }, '', hash);
+          window.dispatchEvent(new Event('hashchange'));
+        }
+      }
+      setShowLogin(window.location.hash === '#/login');
+    };
     window.addEventListener('popstate', sync);
     window.addEventListener('hashchange', sync);
     return () => { window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); };
@@ -39,7 +49,10 @@ export default function FirebaseGate({ children }) {
   useEffect(() => {
     if (!auth) return;
     return onAuthStateChanged(auth, next => {
-      if (next && window.location.hash === '#/login') window.history.replaceState(null, '', '#/dashboard');
+      if (next) {
+        const hash = signedInRoute(window.location.hash);
+        if (hash !== window.location.hash) window.history.replaceState({ ...window.history.state, gstHelperDepth: 0 }, '', hash);
+      }
       setUser(next); setChecking(false); setClients([]); setLoaded(false); setError(''); setImportStatus(''); setSlow(false);
     });
   }, []);

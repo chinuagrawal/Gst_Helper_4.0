@@ -20,3 +20,14 @@ export function routeHash(route) {
   }
   return route.screen === 'clients' ? `#/clients${route.newClient ? '?new=1' : ''}` : '#/dashboard';
 }
+
+export function canNavigateBack(state) {
+  return Number.isInteger(state?.gstHelperDepth) && state.gstHelperDepth > 0;
+}
+
+// Auth screens can remain in browser history after login. Replace those entries
+// rather than pushing another one and creating a Back/redirect loop.
+export function signedInRoute(hash) {
+  const publicHashes = ['', '#', '#/', '#/login', '#landing-main', '#how-it-works', '#integrations', '#features', '#questions'];
+  return publicHashes.includes(hash) ? '#/dashboard' : hash;
+}

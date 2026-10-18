@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { getAuth, setPersistence, indexedDBLocalPersistence, browserLocalPersistence } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import webConfig from '../firebaseConfig.json' with { type: 'json' };
@@ -16,6 +16,12 @@ const config = {
 export const firebaseConfigured = typeof window !== 'undefined' && Object.values(config).every(Boolean);
 const app = firebaseConfigured ? initializeApp(config) : null;
 export const auth = app ? getAuth(app) : null;
+// Set this before signing in so a previously inherited memory/session setting
+// cannot make the next OTP login disappear on reload or return navigation.
+export async function persistAuthSession() {
+  try { await setPersistence(auth, indexedDBLocalPersistence); }
+  catch { await setPersistence(auth, browserLocalPersistence); }
+}
 export const firestoreDatabaseId = env.VITE_FIREBASE_DATABASE_ID || webConfig.databaseId || '(default)';
 export const firebaseProjectId = config.projectId;
 export const db = app ? initializeFirestore(app, {

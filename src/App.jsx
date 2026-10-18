@@ -13,7 +13,7 @@ import ShortcutHelp from "./ShortcutHelp.jsx";
 import NavigationBar from "./NavigationBar.jsx";
 import FirebaseGate from "./FirebaseGate.jsx";
 import { useAccount } from "./accountContext.js";
-import { readRoute, routeHash } from "./utils/navigation.js";
+import { readRoute, routeHash, canNavigateBack } from "./utils/navigation.js";
 import ClientHome from "./ClientHome.jsx";
 import { filingKey, restoreFiling, saveFiling } from "./utils/filingStorage.js";
 import { downloadFileName } from "./utils/filingDashboard.js";
@@ -994,7 +994,7 @@ function Workspace() {
       if (target instanceof Element && (target.closest('dialog, input, textarea, select, [role="textbox"]') ||
         target.isContentEditable)) return;
       event.preventDefault();
-      window.history.back();
+      if (canNavigateBack(window.history.state)) window.history.back();
     };
     window.history.replaceState({ ...window.history.state, gstHelperDepth: window.history.state?.gstHelperDepth || 0 }, '', window.location.hash || routeHash({ screen: 'dashboard' }));
     window.addEventListener('popstate', syncRoute);

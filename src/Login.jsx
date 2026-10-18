@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
-import { auth } from './utils/firebase.js';
+import { auth, persistAuthSession } from './utils/firebase.js';
 import { authErrorMessage as message } from './utils/authErrors.js';
 import './login.css';
 
@@ -21,6 +21,7 @@ export default function Login({ onBack }) {
     if (Date.now() < retryAt) { setError('Wait one minute before requesting another code.'); return; }
     setBusy(true); setError('');
     try {
+      await persistAuthSession();
       verifier.current?.clear();
       verifier.current = new RecaptchaVerifier(auth, 'otp-recaptcha', { size: 'invisible' });
       await verifier.current.render();
