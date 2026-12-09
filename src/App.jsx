@@ -59,6 +59,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
   const [options, setOptions] = useState({});
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [restoreError, setRestoreError] = useState('');
+  const [cloudReady, setCloudReady] = useState(false);
   const [restored, setRestored] = useState(false);
   const [saveStatus, setSaveStatus] = useState('Loading saved uploads…');
   const [manageFiles, setManageFiles] = useState(false);
@@ -96,19 +97,22 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
         setReference(saved.reference); setReferenceName(saved.referenceName);
         setComparison(saved.comparison); setStructureIssues(saved.structureIssues || []);
       }
+      setCloudReady(true);
       setRestored(true);
       setSaveStatus(saved ? 'Saved uploads restored for this month.' : 'Uploads will be saved for this month.');
     }).catch(err => {
       if (!cancelled) {
+        setRestored(true);
+        setCloudReady(false);
         setRestoreError(err.message || 'Unable to restore uploads.');
-        setSaveStatus('Saved uploads could not be loaded.');
+        setSaveStatus('Cloud unavailable. Upload, generate and download are available. This session is not saved to the cloud.');
       }
     }).finally(() => clearTimeout(timer));
     return () => { cancelled = true; clearTimeout(timer); };
   }, [client.id, month, year, restoreAttempt]);
 
   useEffect(() => {
-    if (!restored) return;
+    if (!restored || !cloudReady) return;
     let cancelled = false;
     // This effect synchronizes the save indicator with the browser database.
     // eslint-disable-next-line react/set-state-in-effect
@@ -121,7 +125,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
       if (!cancelled) setSaveStatus('Uploads could not be saved. Check browser storage before leaving.');
     });
     return () => { cancelled = true; };
-  }, [restored, client.id, month, year, files, fileNames, rows, output,
+  }, [restored, cloudReady, client.id, month, year, files, fileNames, rows, output,
     summary, reference, referenceName, comparison, structureIssues, format, options]);
 
   const fileLabels = {
@@ -449,7 +453,9 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
           <p className="client-storage-note" role="status">{saveStatus}</p>
           {restoreError && <div role="alert">
             <p>{restoreError}</p>
-            <button className="btn btn-secondary" onClick={() => setRestoreAttempt(value => value + 1)}>Retry saved uploads</button>
+            <button className="btn btn-secondary" disabled={Object.values(rows).some(list => list?.length)}
+              title="Finish this session before restoring cloud uploads"
+              onClick={() => { setRestored(false); setRestoreAttempt(value => value + 1); }}>Retry saved uploads</button>
           </div>}
           <div className="actions-row">
             {isReady && (
