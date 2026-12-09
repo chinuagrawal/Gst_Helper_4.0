@@ -57,6 +57,8 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
   });
   const [format, setFormat] = useState('marketplace');
   const [options, setOptions] = useState({});
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [restoreError, setRestoreError] = useState('');
   const [restored, setRestored] = useState(false);
   const [saveStatus, setSaveStatus] = useState('Loading saved uploads…');
   const [manageFiles, setManageFiles] = useState(false);
@@ -79,22 +81,31 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
 
   useEffect(() => {
     let cancelled = false;
-    restoreFiling(filingKey(client.id, month, year)).then(saved => {
+    setRestoreError('');
+    setSaveStatus('Loading saved uploads…');
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Loading saved uploads timed out. Check your connection and retry.')), 20000);
+    });
+    Promise.race([restoreFiling(filingKey(client.id, month, year)), timeout]).then(saved => {
       if (cancelled) return;
       if (saved) {
         setFormat(saved.format || 'repotic'); setOptions(saved.options || {});
-        setFiles(saved.files); setFileNames(saved.fileNames); setRows(saved.rows);
+        setFiles(saved.files || {}); setFileNames(saved.fileNames || {}); setRows(saved.rows || {});
         setOutput(saved.output); setSummary(saved.summary);
         setReference(saved.reference); setReferenceName(saved.referenceName);
-        setComparison(saved.comparison); setStructureIssues(saved.structureIssues);
+        setComparison(saved.comparison); setStructureIssues(saved.structureIssues || []);
       }
       setRestored(true);
       setSaveStatus(saved ? 'Saved uploads restored for this month.' : 'Uploads will be saved for this month.');
-    }).catch(() => {
-      if (!cancelled) setSaveStatus('Unable to load saved uploads. Refresh and check browser storage.');
-    });
-    return () => { cancelled = true; };
-  }, [client.id, month, year]);
+    }).catch(err => {
+      if (!cancelled) {
+        setRestoreError(err.message || 'Unable to restore uploads.');
+        setSaveStatus('Saved uploads could not be loaded.');
+      }
+    }).finally(() => clearTimeout(timer));
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [client.id, month, year, restoreAttempt]);
 
   useEffect(() => {
     if (!restored) return;
@@ -114,8 +125,8 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     summary, reference, referenceName, comparison, structureIssues, format, options]);
 
   const fileLabels = {
-    ...(format === "marketplace" ? { flipkart: "Flipkart Sales Report", amazon: "Amazon B2C MTR (optional)" } : {}),
-    tcs_sales: "Meesho · tcs_sales.xlsx",
+    ...(format === "marketplace" ? { flipkart: "Flipkart Sales Report (optional)", amazon: "Amazon B2C MTR (optional)" } : {}),
+    tcs_sales: "Meesho · tcs_sales.xlsx (optional)",
     tcs_sales_return: "tcs_sales_return.xlsx",
     Tax_invoice_details: "Tax_invoice_details.xlsx",
   };
@@ -387,7 +398,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
         </section>
         {(!isReady || manageFiles) && <section className="card upload-section">
           <h2>Upload marketplace reports</h2>
-          <p>Upload the reports for the marketplaces used this month. Meesho accepts three workbooks or their ZIP files.</p>
+          <p>All marketplaces are optional. Upload Meesho, Flipkart, Amazon, or any combination used this month. If using Meesho, include its three workbooks or ZIP files.</p>
           <div className="field">
             <label htmlFor="all-reports">Add marketplace reports together</label>
             <input id="all-reports" type="file" multiple accept=".xlsx,.xls,.zip,.csv,.tsv,.txt"
@@ -436,6 +447,10 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
 
         <section className="card action-section">
           <p className="client-storage-note" role="status">{saveStatus}</p>
+          {restoreError && <div role="alert">
+            <p>{restoreError}</p>
+            <button className="btn btn-secondary" onClick={() => setRestoreAttempt(value => value + 1)}>Retry saved uploads</button>
+          </div>}
           <div className="actions-row">
             {isReady && (
               <button className="btn btn-secondary" onClick={() => setManageFiles(value => !value)}

@@ -37,13 +37,13 @@ export async function restoreCloudFiling(key, uid) {
   if (!record.exists()) return null;
   const blob = await getBlob(ref(storage, record.data().path));
   const saved = decodeCloud(JSON.parse(await blob.text()));
-  for (const [type, file] of Object.entries(saved.files || {})) {
-    if (!file) continue;
+  await Promise.all(Object.entries(saved.files || {}).map(async ([type, file]) => {
+    if (!file) return;
     requireUser(uid);
     const source = await getBlob(ref(storage, file.path));
     const restored = new File([source], file.name, { type: file.type, lastModified: file.lastModified });
     fileCache.set(restored, { uid, key, path: file.path }); saved.files[type] = restored;
-  }
+  }));
   requireUser(uid);
   return saved;
 }
