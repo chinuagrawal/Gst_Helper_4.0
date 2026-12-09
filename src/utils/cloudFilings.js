@@ -13,6 +13,7 @@ export async function saveCloudFiling(key, value, uid) {
   const files = {};
   for (const [type, file] of Object.entries(value.files || {})) {
     if (!file) { files[type] = null; continue; }
+    if (file.path && !(file instanceof Blob)) { files[type] = file; continue; }
     let cached = fileCache.get(file);
     if (!cached || cached.uid !== uid || cached.key !== key) {
       const path = `${folder}/files/${createClientId()}`;
@@ -37,13 +38,7 @@ export async function restoreCloudFiling(key, uid) {
   if (!record.exists()) return null;
   const blob = await getBlob(ref(storage, record.data().path));
   const saved = decodeCloud(JSON.parse(await blob.text()));
-  await Promise.all(Object.entries(saved.files || {}).map(async ([type, file]) => {
-    if (!file) return;
-    requireUser(uid);
-    const source = await getBlob(ref(storage, file.path));
-    const restored = new File([source], file.name, { type: file.type, lastModified: file.lastModified });
-    fileCache.set(restored, { uid, key, path: file.path }); saved.files[type] = restored;
-  }));
+  // Parsed rows are already in the snapshot. Preserve file references for future saves.
   requireUser(uid);
   return saved;
 }

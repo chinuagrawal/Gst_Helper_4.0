@@ -28,6 +28,14 @@ async function transact(mode, key, value) {
   } finally { db.close(); }
 }
 
+function bounded(operation) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Cloud storage did not respond. Please retry.')), 15000);
+  });
+  return Promise.race([operation, timeout]).finally(() => clearTimeout(timer));
+}
+
 let writes = Promise.resolve();
 export function saveFiling(key, value) {
   const uid = firebaseConfigured ? requireUser() : null;
@@ -38,13 +46,13 @@ export function saveFiling(key, value) {
 
 export async function restoreFiling(key) {
   const uid = firebaseConfigured ? requireUser() : null;
-  await writes.catch(() => {});
-  return uid ? restoreCloudFiling(key, uid) : transact('readonly', key);
+  await bounded(writes).catch(() => {});
+  return bounded(uid ? restoreCloudFiling(key, uid) : transact('readonly', key));
 }
 
 export async function listFilings() {
   const uid = firebaseConfigured ? requireUser() : null;
-  await writes.catch(() => {});
+  await bounded(writes).catch(() => {});
   if (uid) return listCloudFilings(uid);
   return listLocalFilings();
 }
