@@ -172,7 +172,7 @@ export default function ClientHome({ onOpen, view = 'dashboard', onNavigate, new
                           <button className="saved-month" key={`${filing.year}-${filing.month}`}
                             onClick={event => { event.stopPropagation(); onOpen(client, filing); }}>
                             <strong>{new Date(filing.year, filing.month - 1, 1).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</strong>
-                            <span>{filing.uploaded}/3 files uploaded</span>
+                            <span>{filing.uploaded} files uploaded</span>
                             <span className={filing.status === 'Ready to download' ? 'upload-status' : ''}>{filing.status}</span>
                           </button>
                         ))}

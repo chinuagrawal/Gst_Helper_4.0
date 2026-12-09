@@ -378,13 +378,11 @@ export function buildSummary(sales, returns, output) {
     interCount,
     intraCount,
     uniqueStatesCount: uniqueStates.size,
-    etin: output?.supeco?.clttx?.[0]?.etin || "",
+    etin: (output?.supeco?.clttx || []).map(row => row.etin).join(", "),
     gstin: output?.gstin || "",
     fp: output?.fp || "",
-    docIssue: (output?.doc_issue?.doc_det || []).map((d) => ({
-      doc_num: d.doc_num,
-      doc_typ: d.doc_typ,
-      ...(d.docs && d.docs[0] ? d.docs[0] : {}),
-    })),
+    docIssue: (output?.doc_issue?.doc_det || []).flatMap(d => (d.docs || []).map(row => ({
+      doc_num: d.doc_num, doc_typ: d.doc_typ, ...row,
+    }))),
   };
 }

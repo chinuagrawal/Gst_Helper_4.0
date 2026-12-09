@@ -53,7 +53,7 @@ export default function Dashboard({ clients, filings, filingStatus, error, onTog
               <td><button className="client-open" onClick={event => {
                 event.stopPropagation(); onOpen(client, { month, year });
               }}><strong>{client.tradeName}</strong></button><div>{client.partyName}</div></td><td><code>{client.gstin}</code></td>
-              <td><span className={`status-pill ${client.active === false ? 'status-neutral' : 'status-success'}`}>{client.active === false ? 'Inactive' : 'Active'}</span></td><td><span className="file-count">{uploaded}/3 files</span></td>
+              <td><span className={`status-pill ${client.active === false ? 'status-neutral' : 'status-success'}`}>{client.active === false ? 'Inactive' : 'Active'}</span></td><td><span className="file-count">{uploaded} files</span></td>
               <td><span className={`status-pill ${completed ? 'status-success' : 'status-pending'}`}>{completed ? 'Completed' : 'Pending'}</span></td>
               <td><div className="client-actions">
                 <button className="btn btn-secondary" onClick={event => {

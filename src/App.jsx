@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { parseExcelFile, detectFileByColumns, detectFilingPeriod } from "./utils/excelParser.js";
+import { parseExcelFile, detectFileByColumns, detectFilingPeriod, unpackReports } from "./utils/excelParser.js";
 import { generateOutput, buildSummary, alignOutputOrder } from "./utils/calculator.js";
 import { POS_TO_STATE, buildFP } from "./utils/constants.js";
 import {
@@ -17,6 +17,8 @@ import { readRoute, routeHash, canNavigateBack } from "./utils/navigation.js";
 import ClientHome from "./ClientHome.jsx";
 import { filingKey, restoreFiling, saveFiling } from "./utils/filingStorage.js";
 import { downloadFileName } from "./utils/filingDashboard.js";
+
+import { marketplaceReturn, readyForGeneration } from "./utils/marketplaceReports.js";
 
 const MONTHS = [
   { value: 1, label: "January" },
@@ -53,6 +55,8 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     tcs_sales_return: null,
     Tax_invoice_details: null,
   });
+  const [format, setFormat] = useState('marketplace');
+  const [options, setOptions] = useState({});
   const [restored, setRestored] = useState(false);
   const [saveStatus, setSaveStatus] = useState('Loading saved uploads…');
   const [manageFiles, setManageFiles] = useState(false);
@@ -70,6 +74,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     tcs_sales: useRef(null),
     tcs_sales_return: useRef(null),
     Tax_invoice_details: useRef(null),
+    amazon: useRef(null), flipkart: useRef(null),
   };
 
   useEffect(() => {
@@ -77,6 +82,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     restoreFiling(filingKey(client.id, month, year)).then(saved => {
       if (cancelled) return;
       if (saved) {
+        setFormat(saved.format || 'repotic'); setOptions(saved.options || {});
         setFiles(saved.files); setFileNames(saved.fileNames); setRows(saved.rows);
         setOutput(saved.output); setSummary(saved.summary);
         setReference(saved.reference); setReferenceName(saved.referenceName);
@@ -97,7 +103,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     // eslint-disable-next-line react/set-state-in-effect
     setSaveStatus('Saving…');
     saveFiling(filingKey(client.id, month, year), {
-      files, fileNames, rows, output, summary, reference, referenceName, comparison, structureIssues,
+      files, fileNames, rows, output, summary, reference, referenceName, comparison, structureIssues, format, options,
     }).then(() => {
       if (!cancelled) setSaveStatus('Saved to your Firebase account for this month.');
     }).catch(() => {
@@ -105,67 +111,60 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     });
     return () => { cancelled = true; };
   }, [restored, client.id, month, year, files, fileNames, rows, output,
-    summary, reference, referenceName, comparison, structureIssues]);
+    summary, reference, referenceName, comparison, structureIssues, format, options]);
 
   const fileLabels = {
-    tcs_sales: "tcs_sales.xlsx",
+    ...(format === "marketplace" ? { flipkart: "Flipkart Sales Report", amazon: "Amazon B2C MTR (optional)" } : {}),
+    tcs_sales: "Meesho · tcs_sales.xlsx",
     tcs_sales_return: "tcs_sales_return.xlsx",
     Tax_invoice_details: "Tax_invoice_details.xlsx",
   };
 
-  const handleFileChange = useCallback(async (type, file) => {
+  const handleFileChange = useCallback(async (selectedFiles) => {
     setError("");
-    if (!file) return;
+    const selected = Array.from(selectedFiles || []);
+    if (!selected.length) return;
     try {
       setLoading(true);
-      const parsed = await parseExcelFile(file);
-      const detected = detectFileByColumns(parsed);
-      if (!detected) throw new Error('The spreadsheet is empty or has unrecognized columns.');
-      if (detected === 'tcs_sales' || detected === 'tcs_sales_return') {
-        const period = detectFilingPeriod(parsed);
-        if (period && (period.month !== month || period.year !== year)) {
-          throw new Error(`Select ${MONTHS[period.month - 1].label} ${period.year} before uploading this file.`);
+      const uploaded = {}, parsedRows = {}, names = {};
+      for (const file of selected) {
+      for (const source of await unpackReports(file)) {
+        const parsed = await parseExcelFile(source);
+        const detected = detectFileByColumns(parsed);
+        if (!detected) throw new Error('The spreadsheet is empty or has unrecognized columns.');
+        if (detected === 'tcs_sales' || detected === 'tcs_sales_return') {
+          const period = detectFilingPeriod(parsed);
+          if (period && (period.month !== month || period.year !== year)) {
+            throw new Error(`Select ${MONTHS[period.month - 1].label} ${period.year} before uploading this file.`);
+          }
+          if (parsed.some(row => row.gstin && row.gstin !== client.gstin)) {
+            throw new Error('The spreadsheet GST number does not match this client.');
+          }
         }
-        if (parsed.some(row => row.gstin && row.gstin !== client.gstin)) {
-          throw new Error('The spreadsheet GST number does not match this client.');
-        }
+        if (format === 'repotic' && ['amazon','flipkart'].includes(detected)) throw Error('Choose Marketplace GSTR-1 to upload this report.');
+        if (uploaded[detected]) throw Error('Duplicate workbooks found for the same report.');
+        uploaded[detected] = source;
+        parsedRows[detected] = parsed;
+        names[detected] = source.name;
       }
-      let finalType = type;
-      if (detected && detected !== type) {
-        console.warn(
-          `Expected ${type} but detected ${detected}. Auto-correcting assignment.`,
-        );
-        finalType = detected;
       }
-      setFiles((prev) => ({ ...prev, [finalType]: file }));
-      setFileNames((prev) => ({ ...prev, [finalType]: file.name }));
-      setRows((prev) => ({ ...prev, [finalType]: parsed }));
+      setFiles(prev => ({ ...prev, ...uploaded }));
+      setRows(prev => ({ ...prev, ...parsedRows }));
+      setFileNames(prev => ({ ...prev, ...names }));
       setManageFiles(false);
       setOutput(null);
       setSummary(null);
       setComparison(null);
       setStructureIssues([]);
     } catch (err) {
-      setError(`Error parsing ${file.name}: ${err.message}`);
+      setError(`Error parsing reports: ${err.message}`);
     } finally {
       setLoading(false);
     }
-  }, [month, year, client.gstin]);
+  }, [month, year, client.gstin, format]);
 
   const handleGenerate = useCallback(() => {
     setError("");
-    if (!rows.tcs_sales || rows.tcs_sales.length === 0) {
-      setError("Please upload tcs_sales.xlsx");
-      return;
-    }
-    if (!rows.tcs_sales_return || rows.tcs_sales_return.length === 0) {
-      setError("Please upload tcs_sales_return.xlsx");
-      return;
-    }
-    if (!rows.Tax_invoice_details || rows.Tax_invoice_details.length === 0) {
-      setError("Please upload Tax_invoice_details.xlsx");
-      return;
-    }
     if (!month || !year) {
       setError("Please select month and year");
       return;
@@ -173,19 +172,18 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     try {
       setLoading(true);
       const fp = buildFP(month, year);
-      const out = generateOutput(
-        rows.tcs_sales,
-        rows.tcs_sales_return,
-        rows.Tax_invoice_details,
-        fp,
-        month,
-        year,
-        reference,
-      );
-      if (out.gstin !== client.gstin) {
-        throw new Error(`The uploaded sales GSTIN (${out.gstin}) does not match this client (${client.gstin}).`);
+      let out, sum;
+      if (format === 'marketplace') {
+        const settings = { ...options, gstin: client.gstin, month, year,
+          flipkart: options.flipkart ?? (client.gstin.startsWith('08') ? '08AACCF0683K1CS' : '') };
+        const result = marketplaceReturn(rows, settings, reference);
+        out = result.output;
+        sum = result.summary;
+      } else {
+        out = generateOutput(rows.tcs_sales, rows.tcs_sales_return, rows.Tax_invoice_details, fp, month, year, reference);
+        if (out.gstin !== client.gstin) throw Error('The uploaded GSTIN does not match this client.');
+        sum = buildSummary(rows.tcs_sales, rows.tcs_sales_return, out);
       }
-      const sum = buildSummary(rows.tcs_sales, rows.tcs_sales_return, out);
       const issues = validateOutputStructure(out);
       setOutput(out);
       setSummary(sum);
@@ -199,7 +197,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     } finally {
       setLoading(false);
     }
-  }, [rows, month, year, reference, client.gstin]);
+  }, [rows, month, year, reference, client.gstin, format, options]);
 
   const handleReferenceChange = useCallback(
     async (file) => {
@@ -209,7 +207,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
         const text = await file.text();
         const parsed = JSON.parse(text);
         if (validateOutputStructure(parsed).length) {
-          throw new Error('The reference must contain all required Repotic sections.');
+          throw new Error('The reference must contain all required GSTR-1 sections.');
         }
         setReference(parsed);
         setReferenceName(file.name);
@@ -235,7 +233,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     const issues = validateOutputStructure(output);
     if (issues.length) {
       setError(
-        "Download blocked: generated JSON is missing required Repotic sections. " +
+        "Download blocked: generated JSON is missing required GSTR-1 sections. " +
           issues.map((i) => i.path).join(", "),
       );
       setStructureIssues(issues);
@@ -246,7 +244,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
       setComparison(cmp);
       if (!cmp.ok) {
         setError(
-          `Download blocked: ${cmp.diffs.length} difference(s) vs the Repotic reference. Review the Compare tab.`,
+          `Download blocked: ${cmp.diffs.length} difference(s) vs the reference. Review the Compare tab.`,
         );
         setActiveTab("compare");
         return;
@@ -265,6 +263,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
   }, [output, reference, client]);
 
   const handleReset = useCallback(() => {
+    setOptions({});
     setFiles({
       tcs_sales: null,
       tcs_sales_return: null,
@@ -289,13 +288,14 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     setStructureIssues([]);
   }, []);
 
-  const isReady =
-    rows.tcs_sales &&
-    rows.tcs_sales_return &&
-    rows.Tax_invoice_details &&
-    rows.tcs_sales.length > 0 &&
-    rows.tcs_sales_return.length > 0 &&
-    rows.Tax_invoice_details.length > 0;
+  const isReady = readyForGeneration(rows);
+  function invalidateOutput() {
+    setOutput(null); setSummary(null); setStructureIssues([]); setComparison(null); setError('');
+  }
+  function updateOption(key, value) {
+    setOptions(prev => ({ ...prev, [key]: value.trim().toUpperCase() }));
+    invalidateOutput();
+  }
 
   const downloadAllowed =
     output &&
@@ -305,9 +305,9 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>GST Repotic Output Generator</h1>
+        <h1>Marketplace GSTR-1 Generator</h1>
         <p className="subtitle">
-          Generate exact JSON from Meesho TCS Excel files
+          Prepare a monthly return from your marketplace reports
         </p>
       </header>
 
@@ -359,8 +359,41 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
           </div>
         </div>
         </section>
+        <section className="card">
+          <div className="field"><label htmlFor="return-format">Report format</label>
+            <select id="return-format" value={format} disabled={!restored || loading}
+              onChange={e => { setFormat(e.target.value); invalidateOutput(); }}>
+              <option value="marketplace">Marketplace GSTR-1</option>
+              <option value="repotic" disabled={Boolean(rows.amazon || rows.flipkart)}>Repotic · Meesho only</option>
+            </select>
+          </div>
+          {format === 'marketplace' && ['flipkart','amazon'].filter(key => rows[key]?.length).map(key =>
+            <div className="field" key={key}>
+              <label htmlFor={key + '-etin'}>{key === 'amazon' ? 'Amazon' : 'Flipkart'} operator GSTIN (TCS)</label>
+              <input id={key + '-etin'} maxLength={15} value={options[key] ?? (key === 'flipkart' && client.gstin.startsWith('08') ? '08AACCF0683K1CS' : '')}
+                onChange={e => updateOption(key, e.target.value)} />
+            </div>)}
+          {format === 'marketplace' && rows.tcs_sales && <details>
+            <summary>Review Meesho HSN codes</summary>
+            {[...new Set([...(rows.tcs_sales || []), ...(rows.tcs_sales_return || [])].map(r => String(r.hsn_code)))].sort().map(code =>
+              <div className="field" key={code}><label htmlFor={'hsn-' + code}>Replacement for HSN {code}</label>
+                <input id={'hsn-' + code} inputMode="numeric" maxLength={8} placeholder={code}
+                  value={options.hsnCorrections?.[code] || ''} onChange={e => {
+                    const replacement = e.target.value.trim();
+                    setOptions(prev => ({ ...prev, hsnCorrections: { ...prev.hsnCorrections, [code]: replacement } }));
+                    invalidateOutput();
+                  }} /></div>)}
+          </details>}
+        </section>
         {(!isReady || manageFiles) && <section className="card upload-section">
-          <h2>Step 1: Upload Excel Files</h2>
+          <h2>Upload marketplace reports</h2>
+          <p>Upload the reports for the marketplaces used this month. Meesho accepts three workbooks or their ZIP files.</p>
+          <div className="field">
+            <label htmlFor="all-reports">Add marketplace reports together</label>
+            <input id="all-reports" type="file" multiple accept=".xlsx,.xls,.zip,.csv,.tsv,.txt"
+              disabled={!restored || loading}
+              onChange={e => { const selected = Array.from(e.target.files || []); e.target.value = ""; handleFileChange(selected); }} />
+          </div>
           <div className="upload-grid">
             {Object.keys(fileLabels).map((type) => (
               <div
@@ -382,9 +415,9 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
                   ref={fileInputs[type]}
                   type="file"
                   disabled={!restored || loading}
-                  accept=".xlsx,.xls"
+                  accept={type === "amazon" ? ".csv,.tsv,.txt" : ".xlsx,.xls,.zip"}
                   style={{ display: "none" }}
-                  onChange={(e) => handleFileChange(type, e.target.files?.[0])}
+                  onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; handleFileChange(file ? [file] : []); }}
                 />
                 <div className="upload-icon">📊</div>
                 <div className="upload-title">{fileLabels[type]}</div>
@@ -450,7 +483,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
               className="btn btn-secondary"
               onClick={() => referenceInput.current?.click()}
             >
-              📎 Upload Repotic reference JSON
+              📎 Upload reference JSON
             </button>
             <span className="ref-status">
               {referenceName
@@ -462,7 +495,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
           {output && structureIssues.length === 0 && !reference && (
             <div className="info-msg">
               Structure complete (gstin, fp, b2cs, doc_issue, supeco, hsn).
-              Upload a Repotic JSON to compare field-by-field before download.
+              Upload a reference JSON to compare field-by-field before download.
             </div>
           )}
           {comparison && (
@@ -472,9 +505,9 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
               }
             >
               {comparison.ok
-                ? "✅ Exact match against the Repotic reference."
+                ? "✅ Exact match against the reference."
                 : comparison.blockingDiffs?.length
-                  ? `❌ ${comparison.blockingDiffs.length} field difference(s) vs the Repotic reference. Download is blocked.`
+                  ? `❌ ${comparison.blockingDiffs.length} field difference(s) vs the reference. Download is blocked.`
                   : `Compare complete: ${comparison.diffs.length} field difference(s). Download is blocked.`}
             </div>
           )}
@@ -654,7 +687,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
                     <div className="sum-value">{summary.uniqueStatesCount}</div>
                   </div>
                   {(summary.docIssue || []).map((d) => (
-                    <div className="sum-card" key={d.doc_num}>
+                    <div className="sum-card" key={`${d.doc_num}-${d.num}`}>
                       <div className="sum-label">
                         {d.doc_typ} (doc_num {d.doc_num})
                       </div>
@@ -846,7 +879,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
                         <tr key={`${operator.etin}-${i}`}>
                           <td><code>{operator.etin}</code></td>
                           <td>{operator.etin?.slice(2, 12) === "AARCM9332R"
-                            ? "MEESHO TECHNOLOGIES PRIVATE LIMITED" : "—"}</td>
+                            ? "MEESHO TECHNOLOGIES PRIVATE LIMITED" : operator.etin?.slice(2,12) === 'AACCF0683K' ? 'Flipkart' : operator.etin === options.amazon ? 'Amazon' : '—'}</td>
                           {[operator.suppval, operator.igst, operator.cgst,
                             operator.sgst, operator.cess].map((amount, index) => (
                             <td className="num" key={index}>
@@ -880,10 +913,9 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {(output.doc_issue?.doc_det || []).map((d) => {
-                        const row = d.docs?.[0] || {};
+                      {(output.doc_issue?.doc_det || []).flatMap(d => d.docs.map(row => {
                         return (
-                          <tr key={d.doc_num}>
+                          <tr key={`${d.doc_num}-${row.num}`}>
                             <td>{d.doc_num}</td>
                             <td>{d.doc_typ}</td>
                             <td>
@@ -897,7 +929,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
                             <td className="num">{row.net_issue}</td>
                           </tr>
                         );
-                      })}
+                      }))}
                     </tbody>
                   </table>
                 </div>
@@ -908,7 +940,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
               <div className="tab-content">
                 {!reference && (
                   <p className="ref-status">
-                    Upload a Repotic reference JSON to compare gstin, fp, b2cs,
+                    Upload a reference JSON to compare gstin, fp, b2cs,
                     doc_issue, supeco, and hsn field-by-field.
                   </p>
                 )}
@@ -920,7 +952,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
                 )}
                 {comparison && comparison.ok && (
                   <div className="ok-msg">
-                    All compared fields match the Repotic reference.
+                    All compared fields match the reference.
                   </div>
                 )}
                 {comparison && comparison.diffs.length > 0 && (

@@ -43,7 +43,7 @@ export default function Login({ onBack }) {
     <div className="signin-layout">
       <aside className="signin-story"><span className="signin-kicker">LESS ADMIN. MORE CLARITY.</span><h1>Your month.<br />Your clients.<br /><span>All together.</span></h1><p>A calmer way to prepare GST returns. Pick up your work right where you left it.</p>
         <div className="signin-workspace" aria-hidden="true"><div className="signin-workspace-top"><span>YOUR WORKSPACE</span><span>↗</span></div>{['Clients organized', 'Monthly reports saved', 'GSTR-1 JSON, ready to review'].map((item, i) => <div className="signin-workspace-row" key={item}><span className="signin-check">✓</span><span>{item}</span><span className="signin-row-line" style={{ width: `${45 - i * 8}px` }} /></div>)}<div className="signin-workspace-bottom"><span className="signin-dot" /> One account. Across devices.</div></div>
-        <span className="signin-marketplace">Meesho available now <span>•</span> More marketplaces coming soon</span>
+        <span className="signin-marketplace">Meesho <span>•</span> Flipkart <span>•</span> Amazon B2C (beta)</span>
       </aside>
       <section className="signin-card" aria-labelledby="signin-title"><div className="signin-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="5" y="10" width="14" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></svg></div>
     <div className="signin-progress" aria-label={confirmation ? 'Step 2 of 2: Verify phone' : 'Step 1 of 2: Phone number'}><span className="is-active" /> <span className={confirmation ? 'is-active' : ''} /></div>

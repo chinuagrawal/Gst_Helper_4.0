@@ -1,3 +1,4 @@
+import { readyForGeneration } from './marketplaceReports.js';
 import { canDownloadOutput, compareToReference } from './compare.js';
 
 export function downloadFileName(client, fp) {
@@ -9,15 +10,15 @@ export function downloadFileName(client, fp) {
 export function summarizeFiling(key, saved) {
   if ('dashboard' in saved) return saved.dashboard;
   const [clientId, year, month] = JSON.parse(key);
-  const uploaded = ['tcs_sales', 'tcs_sales_return', 'Tax_invoice_details']
+  const uploaded = ['tcs_sales', 'tcs_sales_return', 'Tax_invoice_details', 'flipkart', 'amazon']
     .filter(type => saved.rows?.[type]?.length > 0).length;
   if (!uploaded && !saved.output) return null;
   const fp = `${String(month).padStart(2, '0')}${year}`;
-  let status = uploaded === 3 ? 'Ready to generate' : 'Uploads incomplete';
+  let status = readyForGeneration(saved.rows) ? 'Ready to generate' : 'Uploads incomplete';
   if (saved.output) {
     try {
       const comparison = saved.reference ? compareToReference(saved.output, saved.reference) : null;
-      status = uploaded === 3 && saved.output.fp === fp && canDownloadOutput(saved.output, comparison).allowed
+      status = readyForGeneration(saved.rows) && saved.output.fp === fp && canDownloadOutput(saved.output, comparison).allowed
         ? 'Ready to download' : 'Needs review';
     } catch { status = 'Needs review'; }
   }
