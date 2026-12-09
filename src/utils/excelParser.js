@@ -2,6 +2,21 @@ export async function parseExcelFile(file) {
   const XLSX = await import('xlsx');
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: "array", cellDates: true, raw: true });
+  if (workbook.SheetNames.includes('Section 7(B)(2) in GSTR-1')) {
+    const sections = {};
+    for (const name of workbook.SheetNames.filter(name => name.startsWith('Section '))) {
+      const sheet = workbook.Sheets[name];
+      const cells = Object.keys(sheet).filter(key => !key.startsWith('!')).map(XLSX.utils.decode_cell);
+      if (!cells.length) { sections[name] = []; continue; }
+      sheet['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: {
+        r: Math.max(...cells.map(cell => cell.r)), c: Math.max(...cells.map(cell => cell.c)),
+      } });
+      sections[name] = XLSX.utils.sheet_to_json(sheet, { defval: '' }).map(row =>
+        Object.fromEntries(Object.entries(row).map(([key,value]) => [key.replace(/\s+/g,' ').trim(),value])));
+    }
+    if (!Object.values(sections).some(rows => rows.length)) throw Error('The Flipkart GSTR workbook contains no transactions.');
+    return [{ reportType: 'flipkart-gstr', sections }];
+  }
   const sheetName = workbook.SheetNames.find(name => name.trim().toLowerCase() === "sales report") || workbook.SheetNames[0];
   const sheet = workbook.Sheets[sheetName];
   // Some Flipkart exports declare just the header even when data cells follow.
@@ -31,6 +46,7 @@ export function detectFilingPeriod(rows) {
 
 export function detectFileByColumns(rows) {
   if (!rows || rows.length === 0) return null;
+  if (rows[0].reportType === 'flipkart-gstr') return 'flipkart';
   const cols = Object.keys(rows[0]);
   const lower = cols.map(c => c.toLowerCase());
   if (lower.includes('seller gstin') && lower.includes('event type') && lower.includes('buyer invoice id')) return 'flipkart';

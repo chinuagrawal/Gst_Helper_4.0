@@ -138,6 +138,7 @@ export function marketplaceReturn(rows, settings, reference = null) {
   }
   for (const market of ['flipkart','amazon']) {
     for (const [index,row] of (rows[market] || []).entries()) {
+      if (row.reportType === 'flipkart-gstr') continue;
       try {
         const item = readRetail(row,market,settings);
         transactions.push(item);
@@ -163,6 +164,61 @@ export function marketplaceReturn(rows, settings, reference = null) {
     accumulate(hsn, `${row.hsn}|${rt}`, { hsn_sc: row.hsn, uqc:'PCS', qty:0, rt }, row);
     accumulate(operators, etin, { etin }, row);
   }
+  const reportedDocs = [];
+  for (const report of (rows.flipkart || []).filter(row => row.reportType === 'flipkart-gstr')) {
+    const sections = report.sections;
+    for (const [name, records] of Object.entries(sections)) {
+      if (/Section (5B|10A|10B)/.test(name) && records.length) throw Error('This GSTR report includes large invoices or amendments. These need separate review.');
+      if (records.some(row => row.GSTIN !== gstin)) throw Error('Flipkart GSTR report GSTIN does not match this client.');
+    }
+    const rates = new Set();
+    const netRows = [
+      ...(sections['Section 7(A)(2) in GSTR-1'] || []).map(row => ({
+        ...row, pos: gstin.slice(0,2), rate: number(row,'CGST %') + number(row,'SGST/UT %'),
+        igst: 0, cgst: number(row,'CGST Amount Rs.'), sgst: number(row,'SGST /UT Amount Rs.'),
+      })),
+      ...(sections['Section 7(B)(2) in GSTR-1'] || []).map(row => ({
+        ...row, pos: destination(row['Delivered State (PoS)']), rate: number(row,'IGST %'),
+        igst: number(row,'IGST Amount Rs.'), cgst: 0, sgst: 0,
+      })),
+    ];
+    for (const row of netRows) {
+      rates.add(row.rate);
+      accumulate(b2cs, `${row.pos}|${row.rate}`, {
+        sply_ty: row.pos === gstin.slice(0,2) ? 'INTRA' : 'INTER', rt: row.rate, typ: 'OE', pos: row.pos,
+      }, { txval: number(row,'Aggregate Taxable Value Rs.'), iamt: row.igst, camt: row.cgst,
+        samt: row.sgst, csamt: number(row,'CESS Amount Rs.') });
+    }
+    if (rates.size !== 1) throw Error('This Flipkart GSTR report has multiple GST rates without HSN rate detail. Upload the Sales Report.');
+    const rt = [...rates][0];
+    for (const row of sections['Section 12 in GSTR-1'] || []) {
+      const code = String(row['HSN Number']).trim();
+      accumulate(hsn, `${code}|${rt}`, { hsn_sc: code, uqc: 'PCS', qty: 0, rt }, {
+        qty: number(row,'Total Quantity in Nos.'), txval: number(row,'Total Taxable Value Rs.'),
+        iamt: number(row,'IGST Amount Rs.'), camt: number(row,'CGST Amount Rs.'),
+        samt: number(row,'SGST Amount Rs.'), csamt: number(row,'Cess Rs.'),
+      });
+    }
+    if (!/^\d{2}[A-Z0-9]{13}$/.test(settings.flipkart || '')) throw Error('Enter the Flipkart TCS operator GSTIN.');
+    for (const row of sections['Section 3 in GSTR-8'] || []) {
+      accumulate(operators, settings.flipkart, { etin: settings.flipkart }, {
+        txval: number(row,'Net Taxable Value'), iamt: number(row,'IGST Amount Rs.'),
+        camt: number(row,'CGST Amount Rs.'), samt: number(row,'SGST Amount Rs.'), csamt: 0,
+      });
+    }
+    for (const row of sections['Section 13 in GSTR-1'] || []) {
+      reportedDocs.push({ from: String(row['Invoice Series From']), to: String(row['Invoice Series To']),
+        totnum: number(row,'Total Number of Invoices'), cancel: number(row,'Cancelled if any'),
+        net_issue: number(row,'Net invoices Issued') });
+    }
+  }
+  const docDetails = documentRanges(documents);
+  if (reportedDocs.length) {
+    let invoices = docDetails.find(doc => doc.doc_num === 1);
+    if (!invoices) { invoices = { doc_num: 1, doc_typ: 'Invoices for outward supply', docs: [] }; docDetails.unshift(invoices); }
+    invoices.docs = [...invoices.docs, ...reportedDocs].sort((a,b) => a.from.localeCompare(b.from,'en',{numeric:true}))
+      .map((row,i) => ({ ...row, num: i+1 }));
+  }
   const stateOrder = new Map([...new Set(transactions.map(row => row.pos))].map((pos,i) => [pos,i]));
   const output = alignOutputOrder({ gstin, fp: buildFP(month,year),
     b2cs: rounded(b2cs).sort((a,b) => stateOrder.get(a.pos) - stateOrder.get(b.pos)).filter(g => amounts.some(k => g[k] !== 0)).map(g => {
@@ -170,7 +226,7 @@ export function marketplaceReturn(rows, settings, reference = null) {
       const half = intra ? r2(g.txval * g.rt / 200) : 0;
       return { ...g, iamt: intra ? 0 : r2(g.txval * g.rt / 100), camt: half, samt: half };
     }),
-    doc_issue: { doc_det: documentRanges(documents) },
+    doc_issue: { doc_det: docDetails },
     supeco: { clttx: rounded(operators).map(g => ({ etin:g.etin, suppval:Math.round(operators.get(g.etin).txval),
       igst:g.iamt, cgst:g.camt, sgst:g.samt, cess:g.csamt, flag:'N' })) },
     hsn: { hsn_b2c: rounded(hsn).filter(g => g.qty || amounts.some(k => g[k])).sort((a,b) => a.hsn_sc.localeCompare(b.hsn_sc))
@@ -180,6 +236,12 @@ export function marketplaceReturn(rows, settings, reference = null) {
   for (const row of transactions) {
     if (row.qty < 0) { summary.returnCount++; summary.totalReturnTsv -= row.txval; }
     else { summary.salesCount++; summary.totalSalesTsv += row.txval; }
+  }
+  for (const report of (rows.flipkart || []).filter(row => row.reportType === 'flipkart-gstr')) {
+    for (const row of report.sections['Section 3 in GSTR-8'] || []) {
+      summary.totalSalesTsv += number(row,'Gross Taxable Value Rs.');
+      summary.totalReturnTsv += number(row,'Taxable Sales Return Value Rs.');
+    }
   }
   summary.netTsv = r2(summary.totalSalesTsv - summary.totalReturnTsv);
   summary.totalSalesTsv = r2(summary.totalSalesTsv);

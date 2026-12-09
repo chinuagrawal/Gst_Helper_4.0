@@ -129,7 +129,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     summary, reference, referenceName, comparison, structureIssues, format, options]);
 
   const fileLabels = {
-    ...(format === "marketplace" ? { flipkart: "Flipkart Sales Report (optional)", amazon: "Amazon B2C MTR (optional)" } : {}),
+    ...(format === "marketplace" ? { flipkart: "Flipkart Sales / GSTR Report (optional)", amazon: "Amazon B2C MTR (optional)" } : {}),
     tcs_sales: "Meesho · tcs_sales.xlsx (optional)",
     tcs_sales_return: "tcs_sales_return.xlsx",
     Tax_invoice_details: "Tax_invoice_details.xlsx",
@@ -388,6 +388,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
               <input id={key + '-etin'} maxLength={15} value={options[key] ?? (key === 'flipkart' && client.gstin.startsWith('08') ? '08AACCF0683K1CS' : '')}
                 onChange={e => updateOption(key, e.target.value)} />
             </div>)}
+          {rows.flipkart?.[0]?.reportType === 'flipkart-gstr' && <p role="status">This Flipkart GSTR workbook has no transaction dates. Confirm that it belongs to the selected filing month. For multiple tax rates, use the Sales Report.</p>}
           {format === 'marketplace' && rows.tcs_sales && <details>
             <summary>Review Meesho HSN codes</summary>
             {[...new Set([...(rows.tcs_sales || []), ...(rows.tcs_sales_return || [])].map(r => String(r.hsn_code)))].sort().map(code =>
