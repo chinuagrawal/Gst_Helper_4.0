@@ -23,6 +23,9 @@ export async function reportBundle(output) {
     ),
     "Ecommerce_operators.csv": output.supeco?.clttx || [],
   };
+  if (output.b2b?.length) sections['B2B.csv'] = output.b2b.flatMap(g => g.inv.flatMap(i => i.itms.map(t => ({ gstin: g.ctin, invoice: i.inum, date: i.idt, value: i.val, pos: i.pos, ...t.itm_det }))));
+  if (output.b2cl?.length) sections['B2CL.csv'] = output.b2cl.flatMap(g => g.inv.flatMap(i => i.itms.map(t => ({ pos: g.pos, invoice: i.inum, date: i.idt, value: i.val, ...t.itm_det }))));
+  if (output.hsn?.hsn_b2b?.length) sections['HSN_B2B.csv'] = output.hsn.hsn_b2b;
   return zipSync(
     Object.fromEntries(
       Object.entries(sections).map(([name, rows]) => [

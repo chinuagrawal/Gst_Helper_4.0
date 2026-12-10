@@ -1,4 +1,7 @@
-import { useState, useCallback, useEffect } from "react";
+import BillingPanel from './BillingPanel.jsx';
+import { billingRequest, connectBilling } from './utils/billingConnection.js';
+import { combineBilling, allTaxRows } from './utils/billingReports.js';
+import { useState, useCallback, useEffect, useRef } from "react";
 import {
   parseExcelFile,
   detectFileByColumns,
@@ -68,6 +71,42 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     Tax_invoice_details: null,
   });
   const [format, setFormat] = useState("marketplace");
+  const [billingStatus, setBillingStatus] = useState({ busy: false, connected: false, message: '' });
+  const billingAlive = useRef(true);
+  const billingSyncing = useRef(false);
+  const billingLastSync = useRef(0);
+  const latestRows = useRef(rows);
+  latestRows.current = rows;
+  useEffect(() => { billingAlive.current = true; return () => { billingAlive.current = false; }; }, []);
+  async function syncBilling() {
+    if (billingSyncing.current) return;
+    billingSyncing.current = true;
+    billingLastSync.current = Date.now();
+    setBillingStatus(prev => ({ ...prev, busy: true, message: 'Checking billing invoices...' }));
+    try {
+      const result = await billingRequest({ action: 'invoices', gstin: client.gstin, period: `${year}-${String(month).padStart(2, '0')}` });
+      if (!billingAlive.current) return;
+      setBillingStatus({ busy: false, connected: result.connected, message: result.connected ? `Synced ${result.invoices.length} invoice records for this month.` : 'Connect your billing account to include direct invoices.' });
+      if (result.connected && JSON.stringify(latestRows.current.billing || []) !== JSON.stringify(result.invoices)) {
+        setRows(prev => ({ ...prev, billing: result.invoices }));
+        setOptions(prev => ({ ...prev, billingReviewed: 'NO', hsnConfirmed: 'NO' }));
+        setFormat('marketplace');
+        setOutput(null); setSummary(null); setComparison(null);
+      }
+    } catch (error) { if (billingAlive.current) setBillingStatus(prev => ({ ...prev, busy: false, message: error.message })); }
+    finally { billingSyncing.current = false; }
+  }
+  async function linkBilling() {
+    try { await connectBilling(client.gstin); if (billingAlive.current) await syncBilling(); }
+    catch (error) { if (billingAlive.current) setBillingStatus(prev => ({ ...prev, message: error.message })); }
+  }
+  async function unlinkBilling() {
+    try {
+      await billingRequest({ action: 'unlink', gstin: client.gstin });
+      if (billingAlive.current) setBillingStatus({ busy: false, connected: false, message: 'Disconnected. Previously imported records remain in this filing; exclude them below if needed.' });
+    } catch (error) { if (billingAlive.current) setBillingStatus(prev => ({ ...prev, message: error.message })); }
+  }
+
   const [options, setOptions] = useState({});
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [restoreError, setRestoreError] = useState("");
@@ -189,6 +228,19 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
     options,
   ]);
 
+  useEffect(() => {
+    if (restored) void syncBilling();
+    // Fetch once after restoring this keyed client/month instance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored]);
+
+  useEffect(() => {
+    const focus = () => { if (restored && billingStatus.connected && Date.now() - billingLastSync.current > 3000) void syncBilling(); };
+    window.addEventListener('focus', focus);
+    return () => window.removeEventListener('focus', focus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, billingStatus.connected]);
+
   const handleFileChange = useCallback(
     async (selectedFiles) => {
       setError("");
@@ -238,6 +290,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
           ...prev,
           periodConfirmed: "NO",
           hsnConfirmed: "NO",
+          billingReviewed: "NO",
         }));
         setFiles((prev) => ({ ...prev, ...uploaded }));
         setRows((prev) => ({ ...prev, ...parsedRows }));
@@ -277,9 +330,22 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
               chosen.flipkart ??
               (client.gstin.startsWith("08") ? "08AACCF0683K1CS" : ""),
           };
-          const result = marketplaceReturn(rows, settings, reference);
-          out = result.output;
-          sum = result.summary;
+          const hasMarket = ['tcs_sales', 'tcs_sales_return', 'Tax_invoice_details', 'flipkart', 'amazon'].some(k => rows[k]?.length);
+          const result = hasMarket ? marketplaceReturn(rows, settings, reference) : null;
+          out = rows.billing?.length ? combineBilling(result?.output, rows.billing, settings, rows) : result?.output;
+          if (!out) throw Error('Upload reports or sync billing invoices first.');
+          out = alignOutputOrder(out, reference);
+          sum = result?.summary || buildSummary([], [], out);
+          const taxes = allTaxRows(out);
+          const taxable = taxes.reduce((n,r) => n+r.txval,0);
+          const directTaxable = taxable - (result?.output.b2cs || []).reduce((n,r) => n+r.txval,0);
+          sum = { ...sum, totalTxval: taxable, netTsv: taxable,
+            totalSalesTsv: (result?.summary.totalSalesTsv || 0) + directTaxable,
+            totalIgst: taxes.reduce((n,r) => n+r.iamt,0), totalCgst: taxes.reduce((n,r) => n+r.camt,0), totalSgst: taxes.reduce((n,r) => n+r.samt,0),
+            totalTax: taxes.reduce((n,r) => n+r.iamt+r.camt+r.samt,0),
+            hsnCount: (out.hsn.hsn_b2c?.length || 0) + (out.hsn.hsn_b2b?.length || 0),
+            docIssue: out.doc_issue.doc_det.flatMap(g => g.docs.map(d => ({ doc_num: g.doc_num, doc_typ: g.doc_typ, ...d }))),
+          };
         } else {
           out = generateOutput(
             rows.tcs_sales,
@@ -426,6 +492,11 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
 
   return (
     <FilingWorkflow
+      billingBusy={billingStatus.busy}
+      billingPanel={<BillingPanel invoices={rows.billing || []} options={options} status={billingStatus}
+        onConnect={linkBilling} onSync={syncBilling} onDisconnect={unlinkBilling}
+        onConfirm={checked => setOptions(prev => ({ ...prev, billingReviewed: checked ? 'YES' : 'NO' }))}
+        onExclude={(id, exclude) => { setOptions(prev => ({ ...prev, billingReviewed: 'NO', billingExcluded: exclude ? [...new Set([...(prev.billingExcluded || []), id])] : (prev.billingExcluded || []).filter(v => v !== id) })); invalidateOutput(); }} />}
       client={client}
       month={month}
       year={year}

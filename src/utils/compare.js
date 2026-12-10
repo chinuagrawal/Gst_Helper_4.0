@@ -93,6 +93,18 @@ export function validateOutputStructure(output) {
   if (!Array.isArray(output.hsn?.hsn_b2c)) {
     issues.push({ path: "hsn.hsn_b2c", message: "hsn.hsn_b2c must be an array" });
   }
+  for (const section of ['b2b', 'b2cl']) {
+    if (output[section] == null) continue;
+    if (!Array.isArray(output[section])) { issues.push({ path: section, message: 'Expected an invoice array' }); continue; }
+    for (const [g, group] of output[section].entries()) {
+      if (!(section === 'b2b' ? /^[0-9]{2}[A-Z0-9]{13}$/.test(group.ctin) : /^\d{2}$/.test(group.pos)) || !Array.isArray(group.inv) || !group.inv.length) {
+        issues.push({ path: `${section}[${g}]`, message: 'Invalid recipient or invoice list' }); continue;
+      }
+      for (const invoice of group.inv) {
+        if (!invoice.inum || !/^\d{2}-\d{2}-\d{4}$/.test(invoice.idt) || !Number.isFinite(invoice.val) || !Array.isArray(invoice.itms) || !invoice.itms.length || invoice.itms.some(i => !i.num || !['rt','txval','iamt','camt','samt','csamt'].every(k => Number.isFinite(i.itm_det?.[k])))) issues.push({ path: `${section}[${g}].inv`, message: 'Invalid invoice values or items' });
+      }
+    }
+  }
   return issues;
 }
 
@@ -216,6 +228,10 @@ export function compareToReference(output, ref) {
     pushFieldDiffs(diffs, key, oh, rh, HSN_FIELDS);
   });
 
+  for (const section of ['b2b', 'b2cl']) {
+    if (JSON.stringify(output[section] || []) !== JSON.stringify(ref[section] || [])) diffs.push({ path: section, ours: output[section] || [], ref: ref[section] || [] });
+  }
+  if (JSON.stringify(output.hsn?.hsn_b2b || []) !== JSON.stringify(ref.hsn?.hsn_b2b || [])) diffs.push({ path: 'hsn.hsn_b2b', ours: output.hsn?.hsn_b2b || [], ref: ref.hsn?.hsn_b2b || [] });
   return {
     ok: diffs.length === 0 && structure.length === 0,
     hasReference: true,

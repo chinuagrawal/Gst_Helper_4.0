@@ -1,3 +1,4 @@
+import { allTaxRows, combineBilling } from './billingReports.js';
 import { validateOutputStructure } from "./compare.js";
 import { POS_TO_STATE } from "./constants.js";
 
@@ -15,7 +16,13 @@ const total = (rows, field) =>
   rows.reduce((n, row) => n + Number(row[field] || 0), 0);
 export function filingChecks(output, rows, options = {}, comparison = null, directory = null) {
   if (!output) return [];
-  const hsn = output.hsn?.hsn_b2c || [];
+  const hsn = [...(output.hsn?.hsn_b2c || []), ...(output.hsn?.hsn_b2b || [])];
+  const allSales = allTaxRows(output);
+  let billingTaxable = 0, billingError = '';
+  if (rows.billing?.length) {
+    try { billingTaxable = total(combineBilling(null, rows.billing, { ...options, gstin: output.gstin, month: Number(output.fp.slice(0, 2)), year: Number(output.fp.slice(2)) }).b2cs, 'txval'); }
+    catch (error) { billingError = error.message; }
+  }
   const b2cs = output.b2cs || [];
   const operators = output.supeco?.clttx || [];
   const docs = (output.doc_issue?.doc_det || []).flatMap(
@@ -31,7 +38,7 @@ export function filingChecks(output, rows, options = {}, comparison = null, dire
   return [
     check(
       "Files",
-      "Recognised marketplace reports",
+      "Recognised reports or billing invoices",
       Object.values(rows).some((list) => list?.length),
     ),
     check(
@@ -42,6 +49,10 @@ export function filingChecks(output, rows, options = {}, comparison = null, dire
       "The Flipkart GSTR workbook has no transaction dates. Confirm that it covers the selected month.",
       true,
     ),
+    ...(rows.billing?.length ? [
+      check('Billing', 'Billing invoices validated', !billingError, billingError),
+      check('Billing', 'Billing and marketplace duplicates reviewed', options.billingReviewed === 'YES', 'Review included billing invoices and exclude any sales already in marketplace reports.', true),
+    ] : []),
     check("GSTIN", "Seller GSTIN check digit", gstinChecksum(output.gstin)),
     check(
       "HSN codes",
@@ -65,12 +76,12 @@ export function filingChecks(output, rows, options = {}, comparison = null, dire
     check(
       "Tax and place of supply",
       "Recognised state codes",
-      b2cs.every((r) => POS_TO_STATE[r.pos]),
+      b2cs.every((r) => POS_TO_STATE[r.pos]) && [...(output.b2b || []), ...(output.b2cl || [])].every(g => g.inv.every(i => POS_TO_STATE[i.pos || g.pos])),
     ),
     check(
       "Tax and place of supply",
       "Central and state tax agree",
-      [...b2cs, ...hsn].every((r) => Math.abs(r.camt - r.samt) < 0.01),
+      [...allSales, ...hsn].every((r) => Math.abs(r.camt - r.samt) < 0.01),
       "CGST and SGST amounts differ. Review the source report before filing.",
     ),
     check(
@@ -82,7 +93,7 @@ export function filingChecks(output, rows, options = {}, comparison = null, dire
     check(
       "Tax and place of supply",
       "Numeric taxable values and tax amounts",
-      [...b2cs, ...hsn].every((r) =>
+      [...allSales, ...hsn].every((r) =>
         ["txval", "iamt", "camt", "samt", "rt"].every((k) =>
           Number.isFinite(r[k]),
         ),
@@ -106,28 +117,28 @@ export function filingChecks(output, rows, options = {}, comparison = null, dire
     check(
       "Marketplace supplies",
       "TCS operator GSTINs present",
-      (output.supeco?.clttx || []).length > 0 &&
+      (!["tcs_sales", "flipkart", "amazon"].some(k => rows[k]?.length) || (output.supeco?.clttx || []).length > 0) &&
         output.supeco.clttx.every((r) => /^\d{2}[A-Z0-9]{13}$/.test(r.etin)),
     ),
     check(
       "Reconciliation",
-      "Table 12 and Table 7 taxable totals",
-      Math.abs(total(hsn, "txval") - total(b2cs, "txval")) <= 1,
+      "HSN and all sales taxable totals",
+      Math.abs(total(hsn, "txval") - total(allSales, "txval")) <= 1,
       "Difference exceeds the one-rupee review tolerance.",
     ),
     check(
       "Reconciliation",
-      "Table 12 and Table 7 tax totals",
+      "HSN and all sales tax totals",
       Math.abs(
         total(hsn, "iamt") + total(hsn, "camt") + total(hsn, "samt") -
-        total(b2cs, "iamt") - total(b2cs, "camt") - total(b2cs, "samt"),
+        total(allSales, "iamt") - total(allSales, "camt") - total(allSales, "samt"),
       ) <= 1,
       "HSN tax and state-wise tax differ by more than one rupee.",
     ),
     check(
       "Reconciliation",
-      "Table 14 and Table 7 taxable totals",
-      Math.abs(total(operators, "suppval") - total(b2cs, "txval")) <=
+      "Table 14 matches marketplace sales only",
+      Math.abs(total(operators, "suppval") - (total(b2cs, "txval") - billingTaxable)) <=
         Math.max(1, operators.length / 2 + 0.01),
       "Operator supplies differ from state-wise sales beyond whole-rupee rounding.",
     ),

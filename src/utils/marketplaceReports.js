@@ -4,7 +4,7 @@ import { alignOutputOrder, buildSummary, parseDateMonthYear } from './calculator
 export const meeshoFiles = ['tcs_sales', 'tcs_sales_return', 'Tax_invoice_details'];
 export function readyForGeneration(rows = {}) {
   const count = meeshoFiles.filter(key => rows[key]?.length).length;
-  return count === 3 || (!count && Boolean(rows.flipkart?.length || rows.amazon?.length));
+  return count === 3 || (!count && Boolean(rows.flipkart?.length || rows.amazon?.length || rows.billing?.length));
 }
 
 function number(row, field) {

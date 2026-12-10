@@ -1,3 +1,4 @@
+import { allTaxRows, invoiceTaxRows } from './utils/billingReports.js';
 import { useEffect, useState, useRef } from "react";
 import { POS_TO_STATE } from "./utils/constants.js";
 import { reportBundle } from "./utils/reportDownloads.js";
@@ -81,7 +82,8 @@ export default function FilingWorkflow(p) {
       .catch(() => setDirectoryError("The HSN directory could not be loaded. Check your connection and retry."));
   }
   const current = output ? (stage ?? 1) : 0;
-  const hsn = output?.hsn?.hsn_b2c || [];
+  const hsn = [...(output?.hsn?.hsn_b2c || []), ...(output?.hsn?.hsn_b2b || [])];
+  const salesTotals = allTaxRows(output);
   const b2cs = output?.b2cs || [];
   const docs = (output?.doc_issue?.doc_det || []).flatMap((g) =>
     g.docs.map((r) => ({ ...r, type: g.doc_typ })),
@@ -92,7 +94,7 @@ export default function FilingWorkflow(p) {
   const confirmations = checks.filter(
     (c) => c.status === "review" && c.group !== "Documents issued",
   );
-  const ready = p.downloadAllowed && !!directory && !failures.length && !confirmations.length;
+  const ready = !p.billingBusy && p.downloadAllowed && !!directory && !failures.length && !confirmations.length;
   const disabled = !p.restored || p.loading;
   function go(next) {
     setStage(next);
@@ -260,6 +262,7 @@ export default function FilingWorkflow(p) {
                 {p.error}
               </div>
             )}
+            {p.billingPanel}
             {current === 0 && (
               <>
                 <section className="fw-card fw-setup">
@@ -483,24 +486,24 @@ export default function FilingWorkflow(p) {
                   <span>
                     {months[p.month - 1]} {p.year} · {output.gstin}
                   </span>
-                  <p>Net taxable sales · Table 7</p>
-                  <strong>{money(sum(b2cs, "txval"))}</strong>
+                  <p>Net taxable sales · All sections</p>
+                  <strong>{money(sum(salesTotals, "txval"))}</strong>
                   <div className="fw-metrics">
                     {[
                       [
                         "Total GST",
                         money(
-                          sum(b2cs, "iamt") +
-                            sum(b2cs, "camt") +
-                            sum(b2cs, "samt"),
+                          sum(salesTotals, "iamt") +
+                            sum(salesTotals, "camt") +
+                            sum(salesTotals, "samt"),
                         ),
                       ],
-                      ["IGST", money(sum(b2cs, "iamt"))],
+                      ["IGST", money(sum(salesTotals, "iamt"))],
                       [
                         "CGST + SGST",
-                        money(sum(b2cs, "camt") + sum(b2cs, "samt")),
+                        money(sum(salesTotals, "camt") + sum(salesTotals, "samt")),
                       ],
-                      ["States", new Set(b2cs.map((r) => r.pos)).size],
+                      ["States", new Set([...b2cs.map(r => r.pos), ...(output.b2b || []).flatMap(g => g.inv.map(i => i.pos)), ...(output.b2cl || []).map(g => g.pos)]).size],
                     ].map(([k, v]) => (
                       <div key={k}>
                         <span>{k}</span>
@@ -525,6 +528,8 @@ export default function FilingWorkflow(p) {
                   ]}
                 >
                   {[
+                    ["4 · B2B", invoiceTaxRows({ b2b: output.b2b }), "txval", "iamt", "camt", "samt"],
+                    ["5 · B2C (Large)", invoiceTaxRows({ b2cl: output.b2cl }), "txval", "iamt", "camt", "samt"],
                     ["7 · B2C (Others)", b2cs, "txval", "iamt", "camt", "samt"],
                     ["12 · HSN summary", hsn, "txval", "iamt", "camt", "samt"],
                     [
@@ -578,7 +583,13 @@ export default function FilingWorkflow(p) {
                     ))}
                   </Table>
                 </details>
-                <h3>HSN summary · Table 12</h3>
+                {(output.b2b?.length > 0 || output.b2cl?.length > 0) && <>
+                  <h3>Billing invoices · B2B and B2C large</h3>
+                  <Table headers={['Section', 'Buyer GSTIN / State', 'Invoice', 'Date', 'Invoice value']}>
+                    {[...(output.b2b || []).flatMap(g => g.inv.map(i => ({ ...i, section: 'B2B', buyer: g.ctin }))), ...(output.b2cl || []).flatMap(g => g.inv.map(i => ({ ...i, section: 'B2CL', buyer: g.pos })))].map(i => <tr key={`${i.section}-${i.buyer}-${i.inum}`}><td>{i.section}</td><td>{i.buyer}</td><td>{i.inum}</td><td>{i.idt}</td><td>{money(i.val)}</td></tr>)}
+                  </Table>
+                </>}
+                <h3>HSN summary · Table 12 (B2C and B2B)</h3>
                 <p className="fw-small">
                   Search the built-in GST HSN/SAC directory by code or product description.
                   Confirm that the description matches your product. Changes apply to this
@@ -607,7 +618,7 @@ export default function FilingWorkflow(p) {
                       className={directory && !directory.byCode.has(String(r.hsn_sc)) ? "fw-flagged" : ""}
                     >
                       <td>
-                        <b>{r.hsn_sc}</b>
+                        <b>{r.hsn_sc}</b><small>{i < (output.hsn?.hsn_b2c?.length || 0) ? "B2C" : "B2B"}</small>
                         <small>{directory
                           ? directory.byCode.get(String(r.hsn_sc))?.description || "Not found in GST directory"
                           : "Directory loading…"}</small>

@@ -10,7 +10,7 @@ export function downloadFileName(client, fp) {
 export function summarizeFiling(key, saved) {
   if ('dashboard' in saved) return saved.dashboard;
   const [clientId, year, month] = JSON.parse(key);
-  const uploaded = ['tcs_sales', 'tcs_sales_return', 'Tax_invoice_details', 'flipkart', 'amazon']
+  const uploaded = ['tcs_sales', 'tcs_sales_return', 'Tax_invoice_details', 'flipkart', 'amazon', 'billing']
     .filter(type => saved.rows?.[type]?.length > 0).length;
   if (!uploaded && !saved.output) return null;
   const fp = `${String(month).padStart(2, '0')}${year}`;

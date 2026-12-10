@@ -196,7 +196,7 @@ export function alignOutputOrder(output, reference) {
   return {
     ...output,
     b2cs: reorder(output.b2cs, reference.b2cs, r => `${r.pos}|${r.rt}`),
-    hsn: { hsn_b2c: reorder(output.hsn.hsn_b2c, reference.hsn?.hsn_b2c,
+    hsn: { ...output.hsn, hsn_b2c: reorder(output.hsn.hsn_b2c, reference.hsn?.hsn_b2c,
       r => `${r.hsn_sc}|${r.uqc}|${r.rt}`).map((r, i) => ({ ...r, num: i + 1 })) },
   };
 }

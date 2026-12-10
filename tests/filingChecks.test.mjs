@@ -83,7 +83,7 @@ assert.equal(
 output.hsn.hsn_b2c[0].iamt = 20;
 assert.equal(
   filingChecks(output, rows).some(
-    (c) => c.label === "Table 12 and Table 7 tax totals" && c.status === "fail",
+    (c) => c.label === "HSN and all sales tax totals" && c.status === "fail",
   ),
   true,
 );
@@ -91,7 +91,7 @@ output.hsn.hsn_b2c[0].iamt = 18;
 output.supeco.clttx[0].suppval = 110;
 assert.equal(
   filingChecks(output, rows).some(
-    (c) => c.label === "Table 14 and Table 7 taxable totals" && c.status === "fail",
+    (c) => c.label === "Table 14 matches marketplace sales only" && c.status === "fail",
   ),
   true,
 );
