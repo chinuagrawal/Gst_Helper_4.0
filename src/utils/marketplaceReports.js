@@ -142,7 +142,7 @@ export function marketplaceReturn(rows, settings, reference = null) {
       if (row.reportType === 'flipkart-gstr') continue;
       try {
         const item = readRetail(row,market,settings);
-        transactions.push(item);
+        transactions.push({ ...item, market });
         if (item.document) documents.push(item.document);
       } catch (e) { throw Error(`${market} row ${index + 2}: ${e.message}`); }
     }
@@ -150,6 +150,7 @@ export function marketplaceReturn(rows, settings, reference = null) {
   const invoices = new Map();
   const largeInvoiceThreshold = year * 100 + month >= 202408 ? 100000 : 250000;
   const b2cs = new Map(), hsn = new Map(), operators = new Map();
+  const amazonStates = new Map(), amazonHSN = new Map();
   for (const row of transactions) {
     const { etin, pos, rt } = row;
     if (!/^\d{2}[A-Z0-9]{13}$/.test(etin || '')) throw Error('Enter the TCS operator GSTIN for each uploaded marketplace.');
@@ -162,8 +163,18 @@ export function marketplaceReturn(rows, settings, reference = null) {
     }
     // The November reference retains four decimal places per line in the state totals.
     accumulate(b2cs, `${pos}|${rt}`, { sply_ty: pos === gstin.slice(0,2) ? 'INTRA' : 'INTER', rt, typ:'OE', pos }, { ...row, txval: Number(row.txval.toFixed(4)) });
-    accumulate(hsn, `${row.hsn}|${rt}`, { hsn_sc: row.hsn, uqc:'PCS', qty:0, rt }, row);
-    accumulate(operators, etin, { etin }, row);
+    const amazon = row.market === 'amazon';
+    accumulate(hsn, `${row.hsn}|${rt}`, { hsn_sc: row.hsn, uqc:'PCS', qty:0, rt },
+      amazon ? { ...row, iamt: 0, camt: 0, samt: 0 } : row);
+    if (amazon) {
+      accumulate(amazonStates, `${pos}|${rt}`, { pos, rt }, row);
+      accumulate(amazonHSN, `${row.hsn}|${rt}`, { hsn_sc: row.hsn, rt }, row);
+    }
+    const tax = row.txval * rt / 100;
+    const intra = pos === gstin.slice(0, 2);
+    accumulate(operators, etin, { etin }, amazon
+      ? { ...row, iamt: intra ? 0 : tax, camt: intra ? tax / 2 : 0, samt: intra ? tax / 2 : 0 }
+      : row);
   }
   const reportedDocs = [];
   for (const report of (rows.flipkart || []).filter(row => row.reportType === 'flipkart-gstr')) {
@@ -214,6 +225,27 @@ export function marketplaceReturn(rows, settings, reference = null) {
         net_issue: number(row,'Net invoices Issued') });
     }
   }
+  // Allocate computed Amazon HSN tax using the same state/rate tax totals
+  // as Table 7. Keep reported Meesho/Flipkart HSN taxes separate.
+  const amazonRates = new Map();
+  for (const row of rounded(amazonStates)) {
+    const intra = row.pos === gstin.slice(0, 2);
+    const central = intra ? r2(row.txval * row.rt / 200) : 0;
+    const total = intra ? r2(central * 2) : r2(row.txval * row.rt / 100);
+    const rate = amazonRates.get(row.rt) || { central: 0, total: 0 };
+    rate.central += central;
+    rate.total += total;
+    amazonRates.set(row.rt, rate);
+  }
+  for (const [key, row] of amazonHSN) {
+    const rate = amazonRates.get(row.rt);
+    const tax = r2(r2(row.txval) * row.rt / 100);
+    const central = rate?.total ? r2(tax * rate.central / rate.total) : 0;
+    const target = hsn.get(key);
+    target.iamt += r2(tax - 2 * central);
+    target.camt += central;
+    target.samt += central;
+  }
   const docDetails = documentRanges(documents);
   if (reportedDocs.length) {
     let invoices = docDetails.find(doc => doc.doc_num === 1);
@@ -232,7 +264,7 @@ export function marketplaceReturn(rows, settings, reference = null) {
     supeco: { clttx: rounded(operators).map(g => ({ etin:g.etin, suppval:Math.round(operators.get(g.etin).txval),
       igst:g.iamt, cgst:g.camt, sgst:g.samt, cess:g.csamt, flag:'N' })) },
     hsn: { hsn_b2c: rounded(hsn).filter(g => g.qty || amounts.some(k => g[k])).sort((a,b) => a.hsn_sc.localeCompare(b.hsn_sc))
-      .map((g,i) => ({ num:i+1, ...g })) }
+      .map((g,i) => ({ num:i+1, ...g, uqc: g.hsn_sc.startsWith('99') ? 'NA' : 'PCS', qty: g.hsn_sc.startsWith('99') ? 0 : Math.round(g.qty) })) }
   }, reference);
   const summary = buildSummary([], [], output);
   for (const row of transactions) {

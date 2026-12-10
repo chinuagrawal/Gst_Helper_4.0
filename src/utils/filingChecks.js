@@ -69,6 +69,18 @@ export function filingChecks(output, rows, options = {}, comparison = null, dire
     ),
     check(
       "Tax and place of supply",
+      "Central and state tax agree",
+      [...b2cs, ...hsn].every((r) => Math.abs(r.camt - r.samt) < 0.01),
+      "CGST and SGST amounts differ. Review the source report before filing.",
+    ),
+    check(
+      "HSN codes",
+      "Service units and quantities",
+      hsn.every((r) => !String(r.hsn_sc).startsWith("99") || (r.uqc === "NA" && r.qty === 0)),
+      "Service codes require unit NA and quantity zero. Regenerate this saved return.",
+    ),
+    check(
+      "Tax and place of supply",
       "Numeric taxable values and tax amounts",
       [...b2cs, ...hsn].every((r) =>
         ["txval", "iamt", "camt", "samt", "rt"].every((k) =>

@@ -140,3 +140,19 @@ assert.equal(fk.output.hsn.hsn_b2c[0].hsn_sc, "330749");
 console.log(
   "PASS: Flipkart multi-sheet workbook, header-only range recovery and HSN correction.",
 );
+
+// Amazon HSN tax follows the computed state/rate totals, including mixed states.
+const intraAmazon = { ...amazon[0], "Invoice Number": "IN-02", "Ship To State": "Rajasthan", "Hsn/sac": "392410", "Igst Rate": 0, "Cgst Rate": 0.09, "Sgst Rate": 0.09 };
+const mixedAmazon = marketplaceReturn({ amazon: [amazon[0], intraAmazon] }, settings).output;
+for (const row of mixedAmazon.hsn.hsn_b2c) {
+  assert.equal(row.iamt, 9);
+  assert.equal(row.camt, 4.5);
+  assert.equal(row.samt, 4.5);
+}
+const service = marketplaceReturn({ amazon: [{ ...amazon[0], "Hsn/sac": "998599" }] }, settings).output.hsn.hsn_b2c[0];
+assert.equal(service.uqc, "NA");
+assert.equal(service.qty, 0);
+assert.equal(service.txval, 100);
+const fractional = marketplaceReturn({ amazon: [{ ...amazon[0], Quantity: 1.6 }] }, settings).output.hsn.hsn_b2c[0];
+assert.equal(fractional.qty, 2);
+console.log("PASS: service units, whole HSN quantities and Amazon mixed-state tax allocation.");

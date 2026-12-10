@@ -24,10 +24,11 @@ export function searchHSN(directory, query, limit = 12) {
   const term = String(query || '').trim().toLowerCase();
   if (term.length < 2) return [];
   const matches = [];
+  const words = term.split(/\s+/);
   for (const item of directory?.entries || []) {
     const description = item.description.toLowerCase();
     const rank = item.code === term ? 0 : item.code.startsWith(term) ? 1
-      : description.startsWith(term) ? 2 : description.includes(term) ? 3 : 4;
+      : description.startsWith(term) ? 2 : words.every(word => description.includes(word)) ? 3 : 4;
     if (rank < 4) matches.push({ ...item, rank });
   }
   return matches.sort((a, b) => a.rank - b.rank || a.code.length - b.code.length || a.code.localeCompare(b.code)).slice(0, limit);
