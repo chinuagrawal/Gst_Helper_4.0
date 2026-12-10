@@ -140,7 +140,7 @@ export function filingChecks(output, rows, options = {}, comparison = null, dire
       "Table 14 matches marketplace sales only",
       Math.abs(total(operators, "suppval") - (total(b2cs, "txval") - billingTaxable)) <=
         Math.max(1, operators.length / 2 + 0.01),
-      "Operator supplies differ from state-wise sales beyond whole-rupee rounding.",
+      "Operator supplies differ from state-wise sales beyond the review tolerance.",
     ),
     check(
       "Reconciliation",

@@ -150,7 +150,6 @@ export function marketplaceReturn(rows, settings, reference = null) {
   const invoices = new Map();
   const largeInvoiceThreshold = year * 100 + month >= 202408 ? 100000 : 250000;
   const b2cs = new Map(), hsn = new Map(), operators = new Map();
-  const amazonStates = new Map(), amazonHSN = new Map();
   for (const row of transactions) {
     const { etin, pos, rt } = row;
     if (!/^\d{2}[A-Z0-9]{13}$/.test(etin || '')) throw Error('Enter the TCS operator GSTIN for each uploaded marketplace.');
@@ -161,20 +160,10 @@ export function marketplaceReturn(rows, settings, reference = null) {
       if (gross > largeInvoiceThreshold) throw Error(`Invoice ${row.invoiceKey} needs a large interstate B2C review.`);
       invoices.set(invoice, gross);
     }
-    // The November reference retains four decimal places per line in the state totals.
-    accumulate(b2cs, `${pos}|${rt}`, { sply_ty: pos === gstin.slice(0,2) ? 'INTRA' : 'INTER', rt, typ:'OE', pos }, { ...row, txval: Number(row.txval.toFixed(4)) });
-    const amazon = row.market === 'amazon';
-    accumulate(hsn, `${row.hsn}|${rt}`, { hsn_sc: row.hsn, uqc:'PCS', qty:0, rt },
-      amazon ? { ...row, iamt: 0, camt: 0, samt: 0 } : row);
-    if (amazon) {
-      accumulate(amazonStates, `${pos}|${rt}`, { pos, rt }, row);
-      accumulate(amazonHSN, `${row.hsn}|${rt}`, { hsn_sc: row.hsn, rt }, row);
-    }
-    const tax = row.txval * rt / 100;
-    const intra = pos === gstin.slice(0, 2);
-    accumulate(operators, etin, { etin }, amazon
-      ? { ...row, iamt: intra ? 0 : tax, camt: intra ? tax / 2 : 0, samt: intra ? tax / 2 : 0 }
-      : row);
+    // Preserve source amounts; round only the completed section totals.
+    accumulate(b2cs, `${pos}|${rt}`, { sply_ty: pos === gstin.slice(0,2) ? 'INTRA' : 'INTER', rt, typ:'OE', pos }, row);
+    accumulate(hsn, `${row.hsn}|${rt}`, { hsn_sc: row.hsn, uqc:'PCS', qty:0, rt }, row);
+    accumulate(operators, etin, { etin }, row);
   }
   const reportedDocs = [];
   for (const report of (rows.flipkart || []).filter(row => row.reportType === 'flipkart-gstr')) {
@@ -225,28 +214,23 @@ export function marketplaceReturn(rows, settings, reference = null) {
         net_issue: number(row,'Net invoices Issued') });
     }
   }
-  // Allocate computed Amazon HSN tax using the same state/rate tax totals
-  // as Table 7. Keep reported Meesho/Flipkart HSN taxes separate.
-  const amazonRates = new Map();
-  for (const row of rounded(amazonStates)) {
-    const intra = row.pos === gstin.slice(0, 2);
-    const central = intra ? r2(row.txval * row.rt / 200) : 0;
-    const total = intra ? r2(central * 2) : r2(row.txval * row.rt / 100);
-    const rate = amazonRates.get(row.rt) || { central: 0, total: 0 };
-    rate.central += central;
-    rate.total += total;
-    amazonRates.set(row.rt, rate);
-  }
-  for (const [key, row] of amazonHSN) {
-    const rate = amazonRates.get(row.rt);
-    const tax = r2(r2(row.txval) * row.rt / 100);
-    const central = rate?.total ? r2(tax * rate.central / rate.total) : 0;
-    const target = hsn.get(key);
-    target.iamt += r2(tax - 2 * central);
-    target.camt += central;
-    target.samt += central;
+  // Supplement document metadata only. The reports already contain return amounts.
+  const extraNotes = String(settings.additionalCreditNotes || '').split(/\r?\n/).map(id => id.trim()).filter(Boolean);
+  const knownNotes = new Set(documents.filter(d => d.credit).map(d => String(d.id).trim()));
+  for (const id of extraNotes) {
+    if (!/^[A-Za-z0-9/-]{1,16}$/.test(id)) throw Error(`Invalid credit note number "${id}". Use up to 16 letters, digits, / or -.`);
+    if (knownNotes.has(id)) throw Error(`Credit note ${id} is already included. Remove the duplicate entry.`);
+    knownNotes.add(id);
   }
   const docDetails = documentRanges(documents);
+  if (extraNotes.length) {
+    let credits = docDetails.find(group => group.doc_num === 5);
+    if (!credits) { credits = { doc_num: 5, doc_typ: 'Credit Note', docs: [] }; docDetails.push(credits); }
+    for (const id of extraNotes) {
+      // Do not infer cancellations from gaps between manually supplied numbers.
+      credits.docs.push({ num: credits.docs.length + 1, from: id, to: id, totnum: 1, cancel: 0, net_issue: 1 });
+    }
+  }
   if (reportedDocs.length) {
     let invoices = docDetails.find(doc => doc.doc_num === 1);
     if (!invoices) { invoices = { doc_num: 1, doc_typ: 'Invoices for outward supply', docs: [] }; docDetails.unshift(invoices); }
@@ -255,13 +239,9 @@ export function marketplaceReturn(rows, settings, reference = null) {
   }
   const stateOrder = new Map([...new Set(transactions.map(row => row.pos))].map((pos,i) => [pos,i]));
   const output = alignOutputOrder({ gstin, fp: buildFP(month,year),
-    b2cs: rounded(b2cs).sort((a,b) => stateOrder.get(a.pos) - stateOrder.get(b.pos)).filter(g => amounts.some(k => g[k] !== 0)).map(g => {
-      const intra = g.sply_ty === 'INTRA';
-      const half = intra ? r2(g.txval * g.rt / 200) : 0;
-      return { ...g, iamt: intra ? 0 : r2(g.txval * g.rt / 100), camt: half, samt: half };
-    }),
+    b2cs: rounded(b2cs).sort((a,b) => stateOrder.get(a.pos) - stateOrder.get(b.pos)).filter(g => amounts.some(k => g[k] !== 0)),
     doc_issue: { doc_det: docDetails },
-    supeco: { clttx: rounded(operators).map(g => ({ etin:g.etin, suppval:Math.round(operators.get(g.etin).txval),
+    supeco: { clttx: rounded(operators).map(g => ({ etin:g.etin, suppval:g.txval,
       igst:g.iamt, cgst:g.camt, sgst:g.samt, cess:g.csamt, flag:'N' })) },
     hsn: { hsn_b2c: rounded(hsn).filter(g => g.qty || amounts.some(k => g[k])).sort((a,b) => a.hsn_sc.localeCompare(b.hsn_sc))
       .map((g,i) => ({ num:i+1, ...g, uqc: g.hsn_sc.startsWith('99') ? 'NA' : 'PCS', qty: g.hsn_sc.startsWith('99') ? 0 : Math.round(g.qty) })) }

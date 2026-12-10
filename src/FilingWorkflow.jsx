@@ -451,6 +451,17 @@ export default function FilingWorkflow(p) {
                         )}
                     </section>
                   ))}
+                {p.rows.flipkart?.length > 0 && (
+                  <section className="fw-card">
+                    <h3>Additional credit notes · Table 13</h3>
+                    <p>Flipkart reports may omit credit-note numbers even when returns are deducted. Check your credit-note register. Add only issued notes missing from the uploaded reports for this filing month, one number per line.</p>
+                    <label htmlFor="additional-credit-notes">Missing credit-note numbers (optional)</label>
+                    <textarea id="additional-credit-notes" rows={3}
+                      value={p.options.additionalCreditNotes || ''} disabled={disabled}
+                      onChange={e => p.onOption('additionalCreditNotes', e.target.value)} />
+                    <p>This changes document counts only. Sales and tax are not deducted again.</p>
+                  </section>
+                )}
                 <div className="fw-actions">
                   <button
                     className="fw-primary"

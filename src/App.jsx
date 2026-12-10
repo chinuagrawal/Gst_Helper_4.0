@@ -478,7 +478,7 @@ function Generator({ client, onBack, month, year, onPeriodChange, canGoBack }) {
   function updateOption(key, value) {
     setOptions((prev) => ({
       ...prev,
-      [key]: key === "turnover" ? value : value.trim().toUpperCase(),
+      [key]: ["turnover", "additionalCreditNotes"].includes(key) ? value : value.trim().toUpperCase(),
     }));
     if (
       !key.startsWith("portal_") &&

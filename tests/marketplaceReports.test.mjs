@@ -141,13 +141,14 @@ console.log(
   "PASS: Flipkart multi-sheet workbook, header-only range recovery and HSN correction.",
 );
 
-// Amazon HSN tax follows the computed state/rate totals, including mixed states.
+// Keep actual source taxes with their HSN and place of supply.
 const intraAmazon = { ...amazon[0], "Invoice Number": "IN-02", "Ship To State": "Rajasthan", "Hsn/sac": "392410", "Igst Rate": 0, "Cgst Rate": 0.09, "Sgst Rate": 0.09 };
 const mixedAmazon = marketplaceReturn({ amazon: [amazon[0], intraAmazon] }, settings).output;
 for (const row of mixedAmazon.hsn.hsn_b2c) {
-  assert.equal(row.iamt, 9);
-  assert.equal(row.camt, 4.5);
-  assert.equal(row.samt, 4.5);
+  const intra = row.hsn_sc === '392410';
+  assert.equal(row.iamt, intra ? 0 : 18);
+  assert.equal(row.camt, intra ? 9 : 0);
+  assert.equal(row.samt, intra ? 9 : 0);
 }
 const service = marketplaceReturn({ amazon: [{ ...amazon[0], "Hsn/sac": "998599" }] }, settings).output.hsn.hsn_b2c[0];
 assert.equal(service.uqc, "NA");
@@ -155,4 +156,23 @@ assert.equal(service.qty, 0);
 assert.equal(service.txval, 100);
 const fractional = marketplaceReturn({ amazon: [{ ...amazon[0], Quantity: 1.6 }] }, settings).output.hsn.hsn_b2c[0];
 assert.equal(fractional.qty, 2);
-console.log("PASS: service units, whole HSN quantities and Amazon mixed-state tax allocation.");
+console.log("PASS: service units, whole HSN quantities and Amazon source tax allocation.");
+
+// Tax already rounded in a source report must not be recomputed from the rate.
+const precise = marketplaceReturn({ amazon: [{ ...amazon[0], 'Tax Exclusive Gross': 186.44, 'Total Tax Amount': 33.55 }] }, settings).output;
+assert.equal(precise.supeco.clttx[0].suppval, 186.44);
+assert.equal(precise.b2cs[0].iamt, 33.55);
+assert.equal(precise.hsn.hsn_b2c[0].iamt, 33.55);
+assert.equal(precise.supeco.clttx[0].igst, 33.55);
+const supplemented = marketplaceReturn({ amazon }, { ...settings, additionalCreditNotes: 'EXTRA-1\nEXTRA-3' }).output;
+assert.deepEqual(supplemented.b2cs, output.b2cs);
+assert.deepEqual(supplemented.hsn, output.hsn);
+assert.deepEqual(supplemented.supeco, output.supeco);
+const extraDocs = supplemented.doc_issue.doc_det.find(d => d.doc_num === 5).docs.slice(-2);
+assert.equal(extraDocs.reduce((n,d) => n+d.net_issue, 0), 2);
+assert.equal(extraDocs.reduce((n,d) => n+d.cancel, 0), 0);
+for (const additionalCreditNotes of ['CN-01', 'EXTRA-1\nEXTRA-1']) {
+  assert.throws(() => marketplaceReturn({ amazon }, { ...settings, additionalCreditNotes }), /already included/);
+}
+assert.throws(() => marketplaceReturn({ amazon }, { ...settings, additionalCreditNotes: 'invalid note!' }), /Invalid credit note/);
+console.log('PASS: source tax precision, operator paise and document-only supplements without double deductions.');

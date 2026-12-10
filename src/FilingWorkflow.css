@@ -855,3 +855,21 @@
 }
 
 .fw-market-mark img { width: 32px; height: 32px; object-fit: contain; background: white; border-radius: 6px; padding: 3px; }
+
+.filing-workflow textarea {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  margin: 8px 0 12px;
+  padding: 12px;
+  border: 1px solid var(--fw-line);
+  border-radius: 8px;
+  background: var(--fw-card);
+  color: var(--fw-ink);
+  font: inherit;
+  resize: vertical;
+}
+.filing-workflow textarea:focus-visible {
+  outline: 2px solid var(--fw-ink);
+  outline-offset: 2px;
+}
