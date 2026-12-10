@@ -1,0 +1,831 @@
+.filing-workflow {
+  --fw-ink: #20245e;
+  --fw-paper: #fbf6ec;
+  --fw-card: #fff;
+  --fw-muted: #6c6a78;
+  --fw-line: #e3dfd7;
+  --fw-gold: #ffb21c;
+  color: var(--fw-ink);
+  background-color: var(--fw-paper);
+  background-image: radial-gradient(#bda77c12 0.7px, transparent 0.7px);
+  background-size: 5px 5px;
+  min-height: 100vh;
+  font-family:
+    Inter,
+    Segoe UI,
+    Arial,
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  padding-bottom: 40px;
+}
+.filing-workflow * {
+  box-sizing: border-box;
+}
+.filing-workflow h1,
+.filing-workflow h2,
+.filing-workflow h3,
+.filing-workflow p {
+  margin: 0 0 14px;
+}
+.filing-workflow h1 {
+  font-family: Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(36px, 4vw, 54px);
+  line-height: 1.12;
+  letter-spacing: -1.8px;
+}
+.filing-workflow h2 {
+  font-family: Georgia, serif;
+  font-size: 25px;
+  line-height: 1.3;
+}
+.filing-workflow h3 {
+  font-size: 17px;
+  line-height: 1.4;
+  margin-top: 24px;
+}
+.filing-workflow button,
+.filing-workflow input,
+.filing-workflow select {
+  font: inherit;
+}
+.filing-workflow button {
+  border: 1px solid var(--fw-line);
+  border-radius: 12px;
+  background: var(--fw-card);
+  color: var(--fw-ink);
+  padding: 10px 16px;
+  cursor: pointer;
+  font-weight: 650;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+.filing-workflow button:hover:not(:disabled) {
+  background: #fff0c9;
+  transform: translateY(-1px);
+}
+.filing-workflow button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.filing-workflow :focus-visible {
+  outline: 3px solid #dc9315;
+  outline-offset: 3px;
+}
+.filing-workflow input:not([type="checkbox"]):not([type="file"]),
+.filing-workflow select {
+  width: 100%;
+  min-height: 45px;
+  border: 1px solid var(--fw-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--fw-card);
+  color: var(--fw-ink);
+}
+.filing-workflow input[readonly] {
+  background: var(--fw-paper) !important;
+}
+.filing-workflow input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #20245e;
+  flex: none;
+}
+.filing-workflow label {
+  font-weight: 600;
+  font-size: 13px;
+}
+.filing-workflow small {
+  display: block;
+  color: var(--fw-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.fw-topline {
+  background: #171b48;
+  color: #fff;
+  display: flex;
+  justify-content: space-between;
+  padding: 10px max(24px, calc((100% - 1120px) / 2));
+  font-size: 11px;
+  letter-spacing: 0.7px;
+}
+.fw-topline span:first-child {
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+.fw-page {
+  max-width: 1170px;
+  margin: auto;
+  padding: 42px 24px;
+}
+.fw-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 0 0 28px;
+}
+.fw-heading p {
+  color: var(--fw-muted);
+}
+.fw-eyebrow {
+  font-size: 10px !important;
+  font-weight: 750;
+  letter-spacing: 2px;
+  margin-bottom: 14px !important;
+}
+.fw-client {
+  display: grid;
+  gap: 3px;
+  text-align: right;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.fw-client strong {
+  font-size: 16px;
+}
+.fw-client span {
+  color: var(--fw-muted);
+}
+.fw-intro {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-bottom: 30px;
+}
+.fw-intro > div {
+  padding: 25px;
+  border: 1px solid var(--fw-line);
+  border-radius: 22px;
+  background: var(--fw-card);
+  box-shadow: 0 6px 0 #20245e04;
+}
+.fw-intro p {
+  font-size: 13px;
+  margin: 0;
+}
+.fw-tag {
+  display: inline-block;
+  border-radius: 20px;
+  background: #e2f3e9;
+  color: #147957;
+  font-size: 10px;
+  padding: 4px 10px;
+  font-weight: 750;
+  margin-bottom: 12px;
+}
+.fw-intro .fw-intro-dark {
+  background: #20245e;
+  color: white;
+  border-color: #20245e;
+}
+.fw-intro-dark .fw-tag,
+.fw-aside-card .fw-tag {
+  background: var(--fw-gold);
+  color: #20245e;
+}
+.fw-steps {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--fw-line);
+}
+.fw-steps button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 50px;
+  background: transparent;
+  padding: 7px 14px;
+}
+.fw-steps b {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #ece3d1;
+  color: #20245e;
+}
+.fw-steps button[aria-current="step"] {
+  background: #20245e;
+  color: #fff;
+}
+.fw-steps button[aria-current="step"] b {
+  background: var(--fw-gold);
+}
+.fw-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 760px) minmax(240px, 1fr);
+  gap: 28px;
+}
+.fw-layout main {
+  min-width: 0;
+}
+.fw-stage-heading {
+  scroll-margin-top: 25px;
+}
+.fw-status {
+  font-size: 11px;
+  color: var(--fw-muted);
+}
+.fw-card {
+  background: var(--fw-card);
+  border: 1px solid var(--fw-line);
+  border-radius: 19px;
+  padding: 22px;
+  margin-bottom: 18px;
+  box-shadow: 0 5px 0 #20245e03;
+}
+.fw-card h3 {
+  margin-top: 0;
+}
+.fw-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.fw-fields label {
+  display: grid;
+  gap: 6px;
+}
+.fw-setup .fw-small {
+  margin: 15px 0 0;
+}
+.fw-bulk {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  border: 2px dashed #eab552;
+  border-radius: 19px;
+  background: #fff3d8;
+  padding: 28px 18px;
+  margin-bottom: 20px;
+  cursor: pointer;
+  text-align: center;
+}
+.fw-bulk strong {
+  font-size: 17px;
+}
+.fw-bulk span:last-of-type {
+  font-size: 12px;
+  font-weight: 400;
+}
+.fw-upload-icon {
+  font-size: 30px;
+  line-height: 1;
+}
+.fw-bulk input,
+.fw-file label input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.fw-bulk:focus-within,
+.fw-file:focus-within {
+  outline: 3px solid #dc9315;
+  outline-offset: 3px;
+}
+.fw-disabled {
+  opacity: 0.5;
+}
+.fw-market header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.fw-market h3 {
+  margin: 0;
+}
+.fw-market header p {
+  font-size: 11px;
+  margin: 2px 0;
+  color: var(--fw-muted);
+}
+.fw-market-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font: bold italic 28px Georgia;
+  color: #fff;
+  flex-shrink: 0;
+}
+.fw-optional {
+  font-size: 10px;
+  color: var(--fw-muted);
+  margin-left: auto;
+}
+.fw-file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.fw-file {
+  border: 1px dashed #cbc6bc;
+  border-radius: 13px;
+  background: var(--fw-paper);
+  padding: 14px;
+}
+.fw-file label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  cursor: pointer;
+  min-height: 95px;
+}
+.fw-file label > span {
+  font-size: 10px;
+  color: var(--fw-muted);
+}
+.fw-file label strong {
+  font-size: 12px;
+}
+.fw-file small {
+  overflow-wrap: anywhere;
+}
+.fw-file-done {
+  background: #eff9f1;
+  border-color: #63a887;
+}
+.fw-file-done label > span {
+  color: #147957;
+}
+.fw-operator {
+  display: grid;
+  gap: 5px;
+  margin-top: 15px;
+}
+.fw-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 20px 0;
+}
+.filing-workflow .fw-primary {
+  background: var(--fw-gold);
+  border: 1px solid #efa114;
+  border-bottom: 3px solid #d68c0b;
+  color: #202040;
+  border-radius: 28px;
+  padding: 13px 24px;
+  box-shadow: 0 3px 0 #20245e06;
+}
+.filing-workflow .fw-primary:hover:not(:disabled) {
+  background: #ffc24c;
+}
+.filing-workflow .fw-link {
+  border: 0;
+  background: transparent;
+  padding: 3px 0;
+  border-radius: 0;
+  text-decoration: underline;
+  text-decoration-color: #e8ac35;
+  text-underline-offset: 4px;
+  font-size: 12px;
+}
+.fw-notice,
+.fw-error {
+  border: 1px solid #e8c881;
+  background: #fff5db;
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 18px;
+  font-size: 12px;
+  color: #68501e;
+}
+.fw-error {
+  background: #fff0f0;
+  border-color: #efbabb;
+  color: #9f3030;
+}
+.fw-notice p {
+  margin-bottom: 8px;
+}
+.fw-total {
+  border-radius: 20px;
+  padding: 26px;
+  background: linear-gradient(140deg, #272c6b, #1b2057);
+  color: #fff;
+  margin: 18px 0 28px;
+  box-shadow: 0 12px 25px #20245e18;
+}
+.fw-total > span {
+  font-size: 11px;
+  color: #d1d2e4;
+}
+.fw-total > p {
+  margin: 16px 0 2px;
+  font-size: 12px;
+  color: #d1d2e4;
+}
+.fw-total > strong {
+  font-size: clamp(30px, 4vw, 48px);
+  color: var(--fw-gold);
+  letter-spacing: -1.5px;
+}
+.fw-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  border-top: 1px solid #ffffff24;
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.fw-metrics span {
+  display: block;
+  font-size: 10px;
+  color: #c6c8e0;
+  margin-bottom: 5px;
+}
+.fw-metrics b {
+  font-size: 14px;
+}
+.fw-table-scroll {
+  width: 100%;
+  overflow: auto;
+  border: 1px solid var(--fw-line);
+  border-radius: 16px;
+  background: var(--fw-card);
+  margin-bottom: 15px;
+}
+.filing-workflow table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.filing-workflow th {
+  background: #f2e9d7;
+  font-size: 10px;
+  color: #64606c;
+  padding: 12px 10px;
+  text-align: right;
+}
+.filing-workflow td {
+  padding: 12px 10px;
+  border-top: 1px solid var(--fw-line);
+  text-align: right;
+  color: var(--fw-ink);
+}
+.filing-workflow th:first-child,
+.filing-workflow td:first-child {
+  text-align: left;
+}
+.filing-workflow tr.fw-flagged td {
+  background: #fff0f0;
+  color: #9b3939;
+}
+.fw-small {
+  font-size: 11px;
+  color: var(--fw-muted);
+  line-height: 1.8;
+}
+.filing-workflow details summary {
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 12px;
+}
+.filing-workflow details[open] summary {
+  margin-bottom: 18px;
+}
+.filing-workflow pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 340px;
+  overflow: auto;
+  font-size: 11px;
+  background: var(--fw-paper);
+  padding: 14px;
+  border-radius: 10px;
+}
+.fw-edit label {
+  display: grid;
+  gap: 5px;
+}
+.fw-reference {
+  display: grid;
+  gap: 10px;
+}
+.fw-check-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.fw-check-grid .fw-card {
+  margin: 0;
+  padding: 17px;
+}
+.fw-check-grid h3 {
+  font-size: 14px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fw-check-grid ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.fw-check-grid li {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  margin: 12px 0;
+}
+.fw-check-grid li > span {
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 800;
+}
+.fw-check-pass > span {
+  color: #16805d;
+}
+.fw-check-review > span {
+  color: #b78015;
+}
+.fw-check-fail > span {
+  color: #bd3c40;
+}
+.fw-check-grid + .fw-error,
+.fw-check-grid + .fw-card {
+  margin-top: 18px;
+}
+.fw-checkbox {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 18px 0;
+  font-weight: 400 !important;
+  cursor: pointer;
+}
+.fw-download {
+  text-align: center;
+  margin-top: 22px;
+  padding: 30px;
+}
+.fw-download .fw-checkbox {
+  text-align: left;
+}
+.fw-download .fw-actions {
+  justify-content: center;
+}
+.fw-download ol {
+  text-align: left;
+  border-top: 1px solid var(--fw-line);
+  padding-top: 20px;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.fw-success-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #e2f3e9;
+  color: #147957;
+  font-size: 28px;
+  margin: 0 auto 20px;
+}
+.fw-aside-card {
+  position: sticky;
+  top: 25px;
+  background: linear-gradient(150deg, #292d6d, #1e235c);
+  color: #fff;
+  border-radius: 20px;
+  padding: 24px;
+  border: 5px double #ffffff45;
+}
+.fw-aside-card h2 {
+  font-size: 28px;
+}
+.fw-aside-card ol {
+  padding-left: 22px;
+  margin: 20px 0 0;
+}
+.fw-aside-card li {
+  padding-left: 5px;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+.fw-aside-card li::marker {
+  color: #ffb21c;
+}
+.fw-aside-card li span {
+  display: block;
+  color: #c6c7df;
+  font-size: 11px;
+  line-height: 1.7;
+  margin-top: 5px;
+}
+.fw-layout aside > .fw-small {
+  padding: 18px 5px;
+}
+.fw-footer {
+  margin-top: 45px;
+  padding: 25px 0 0;
+  border-top: 1px solid var(--fw-line);
+  text-align: center;
+  font-size: 11px;
+  color: var(--fw-muted);
+}
+[data-theme="dark"] .filing-workflow {
+  --fw-paper: #161a2b;
+  --fw-card: #22273d;
+  --fw-ink: #eee9dd;
+  --fw-muted: #b0aec0;
+  --fw-line: #3a4057;
+  background-image: none;
+}
+[data-theme="dark"] .fw-bulk {
+  background: #352e1d;
+}
+[data-theme="dark"] .fw-file-done {
+  background: #213c34;
+}
+[data-theme="dark"] .filing-workflow th {
+  background: #30354a;
+  color: #ded8c9;
+}
+[data-theme="dark"] .filing-workflow button:hover:not(:disabled) {
+  background: #3a4057;
+}
+[data-theme="dark"] .fw-file-done label > span {
+  color: #8bd3b1;
+}
+@media (max-width: 900px) {
+  .fw-layout {
+    grid-template-columns: 1fr;
+  }
+  .fw-layout aside {
+    display: none;
+  }
+  .fw-heading {
+    align-items: flex-start;
+  }
+  .fw-client {
+    max-width: 200px;
+  }
+  .fw-page {
+    max-width: 800px;
+    padding-top: 28px;
+  }
+}
+@media (max-width: 560px) {
+  .fw-page {
+    padding: 24px 15px;
+  }
+  .fw-heading {
+    display: block;
+  }
+  .fw-client {
+    text-align: left;
+    margin-top: 18px;
+    max-width: none;
+  }
+  .fw-client span:last-child {
+    display: none;
+  }
+  .fw-intro {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .fw-intro > div {
+    padding: 20px;
+  }
+  .fw-intro h2 {
+    font-size: 22px;
+  }
+  .fw-intro-dark {
+    display: none;
+  }
+  .fw-steps {
+    gap: 1px;
+    justify-content: space-between;
+  }
+  .fw-steps button {
+    padding: 6px;
+    font-size: 11px;
+    gap: 5px;
+  }
+  .fw-steps b {
+    width: 22px;
+    height: 22px;
+    font-size: 10px;
+  }
+  .fw-card {
+    padding: 17px;
+  }
+  .fw-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .fw-check-grid {
+    grid-template-columns: 1fr;
+  }
+  .fw-topline span:last-child {
+    display: none;
+  }
+  .fw-total {
+    padding: 22px;
+  }
+  .fw-file-grid {
+    grid-template-columns: 1fr;
+  }
+  .fw-file label {
+    min-height: 75px;
+  }
+  .fw-download {
+    padding: 23px 17px;
+  }
+  .fw-fields {
+    gap: 12px;
+  }
+  .fw-aside-card {
+    position: static;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .filing-workflow * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
+
+@media print {
+  body {
+    background: white !important;
+  }
+  .account-bar,
+  .theme-toggle,
+  .shortcut-bar,
+  .fw-topline,
+  .fw-intro,
+  .fw-steps,
+  .fw-layout aside,
+  .fw-actions,
+  .fw-status,
+  .fw-download > button,
+  .fw-download > .fw-checkbox {
+    display: none !important;
+  }
+  .fw-layout {
+    display: block;
+  }
+  .filing-workflow {
+    background: white;
+    color: #111;
+    padding: 0;
+  }
+  .fw-page {
+    max-width: none;
+    padding: 10px;
+  }
+  .fw-total {
+    background: #fff;
+    color: #111;
+    border: 1px solid #bbb;
+    box-shadow: none;
+  }
+  .fw-total > strong,
+  .fw-total > span,
+  .fw-total > p,
+  .fw-metrics span {
+    color: #111;
+  }
+  .fw-card,
+  .fw-table-scroll {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+  .fw-heading {
+    margin-bottom: 15px;
+  }
+  .fw-total {
+    break-inside: avoid;
+  }
+  .fw-table-scroll {
+    overflow: visible;
+  }
+  .fw-download {
+    text-align: left;
+  }
+}
+
+.fw-market-mark img { width: 32px; height: 32px; object-fit: contain; background: white; border-radius: 6px; padding: 3px; }

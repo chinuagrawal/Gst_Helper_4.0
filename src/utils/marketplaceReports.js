@@ -59,7 +59,8 @@ function readRetail(row, market, settings) {
   const pos = destination(r[amazon ? 'ship to state' : "customer's delivery state"]);
   const sign = returned ? -1 : 1;
   const signed = field => sign * Math.abs(number(r, field));
-  const hsn = String(r[amazon ? 'hsn/sac' : 'hsn code'] ?? '').trim();
+  const rawHsn = String(r[amazon ? 'hsn/sac' : 'hsn code'] ?? '').trim();
+  const hsn = settings.hsnCorrections?.[rawHsn] || rawHsn;
   const txval = signed(amazon ? 'tax exclusive gross' : 'taxable value (final invoice amount -taxes)');
   const qty = signed(amazon ? 'quantity' : 'item quantity');
   let rt, iamt, camt, samt, csamt;
@@ -192,7 +193,8 @@ export function marketplaceReturn(rows, settings, reference = null) {
     if (rates.size !== 1) throw Error('This Flipkart GSTR report has multiple GST rates without HSN rate detail. Upload the Sales Report.');
     const rt = [...rates][0];
     for (const row of sections['Section 12 in GSTR-1'] || []) {
-      const code = String(row['HSN Number']).trim();
+      const rawHsn = String(row['HSN Number']).trim();
+      const code = settings.hsnCorrections?.[rawHsn] || rawHsn;
       accumulate(hsn, `${code}|${rt}`, { hsn_sc: code, uqc: 'PCS', qty: 0, rt }, {
         qty: number(row,'Total Quantity in Nos.'), txval: number(row,'Total Taxable Value Rs.'),
         iamt: number(row,'IGST Amount Rs.'), camt: number(row,'CGST Amount Rs.'),

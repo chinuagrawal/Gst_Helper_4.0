@@ -1,4 +1,4 @@
-# GST Helper 4.0
+# GST Helper
 
 The app now lives directly in this project root.
 
@@ -28,3 +28,13 @@ Hash navigation needs no server rewrites. Authorize the deployed hostname in Fir
 - `docs/` — workflow notes.
 - `samples/legacy/` — original sample inputs.
 - `outputs/` — retained generated JSON examples.
+
+## Filing workflow
+
+The filing screen uses Upload → Review → Checks → Download. Meesho, Flipkart and Amazon are separate optional channels. Meesho currently requires its sales, returns and invoice workbooks. Flipkart accepts Sales Reports and multi-sheet GSTR workbooks, including exports with incorrect worksheet dimensions. Amazon B2C MTR remains beta: only synthetic Amazon fixtures have been verified.
+
+Review includes state/rate totals, editable HSN codes, document ranges and e-commerce operator values. Corrections regenerate the return and remain in the monthly cloud snapshot. Checks distinguish blocking errors, required confirmations and invoice-gap notes. Flipkart aggregate reports require a month confirmation because they contain no dates. JSON, CSV ZIP, review JSON and print actions are available on the final screen. TCS portal values can be entered for comparison and saved with the month.
+
+Limits: the workflow is monthly; it does not implement quarterly consolidation, portal submission/AutoFile or a complete official HSN master/search service. HSN classification requires user confirmation. The known source code 392401 is flagged based on the supplied reference case. Multi-rate Flipkart GSTR reports require the transaction-level Sales Report because the aggregate HSN sheet lacks rate detail. No claim is made that every private rule or feature of the reference service has been reproduced.
+
+Verification: the supplied November 2026 Meesho + Flipkart workbooks produce taxable value 100070.00 and GST 17035.91. With the user-reviewed 392401 → 392410 HSN correction, output fields match the supplied GST Didi reference (array ordering is aligned for comparison). Private customer input files and local browser-test fixtures are not committed.
