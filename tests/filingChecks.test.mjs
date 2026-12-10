@@ -70,6 +70,22 @@ assert.equal(
   ),
   true,
 );
+output.hsn.hsn_b2c[0].iamt = 20;
+assert.equal(
+  filingChecks(output, rows).some(
+    (c) => c.label === "Table 12 and Table 7 tax totals" && c.status === "fail",
+  ),
+  true,
+);
+output.hsn.hsn_b2c[0].iamt = 18;
+output.supeco.clttx[0].suppval = 110;
+assert.equal(
+  filingChecks(output, rows).some(
+    (c) => c.label === "Table 14 and Table 7 taxable totals" && c.status === "fail",
+  ),
+  true,
+);
+output.supeco.clttx[0].suppval = 100;
 const zip = unzipSync(await reportBundle(output));
 assert.equal(Object.keys(zip).length, 4);
 assert.match(strFromU8(zip["B2C_others.csv"]), /100/);

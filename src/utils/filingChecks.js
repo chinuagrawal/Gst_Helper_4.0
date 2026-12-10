@@ -17,6 +17,7 @@ export function filingChecks(output, rows, options = {}, comparison = null) {
   if (!output) return [];
   const hsn = output.hsn?.hsn_b2c || [];
   const b2cs = output.b2cs || [];
+  const operators = output.supeco?.clttx || [];
   const docs = (output.doc_issue?.doc_det || []).flatMap(
     (group) => group.docs || [],
   );
@@ -101,6 +102,22 @@ export function filingChecks(output, rows, options = {}, comparison = null) {
       "Table 12 and Table 7 taxable totals",
       Math.abs(total(hsn, "txval") - total(b2cs, "txval")) <= 1,
       "Difference exceeds the one-rupee review tolerance.",
+    ),
+    check(
+      "Reconciliation",
+      "Table 12 and Table 7 tax totals",
+      Math.abs(
+        total(hsn, "iamt") + total(hsn, "camt") + total(hsn, "samt") -
+        total(b2cs, "iamt") - total(b2cs, "camt") - total(b2cs, "samt"),
+      ) <= 1,
+      "HSN tax and state-wise tax differ by more than one rupee.",
+    ),
+    check(
+      "Reconciliation",
+      "Table 14 and Table 7 taxable totals",
+      Math.abs(total(operators, "suppval") - total(b2cs, "txval")) <=
+        Math.max(1, operators.length / 2 + 0.01),
+      "Operator supplies differ from state-wise sales beyond whole-rupee rounding.",
     ),
     check(
       "Reconciliation",
