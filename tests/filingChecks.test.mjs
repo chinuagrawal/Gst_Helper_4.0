@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import { gstinChecksum, filingChecks } from "../src/utils/filingChecks.js";
 import { reportBundle, reportCSV } from "../src/utils/reportDownloads.js";
 import { unzipSync, strFromU8 } from "fflate";
+import { readFileSync } from "node:fs";
+import { prepareHSNDirectory, searchHSN } from "../src/utils/hsnDirectory.js";
+import { mapHSN_UQC } from "../src/utils/constants.js";
+const directory = prepareHSNDirectory(JSON.parse(readFileSync(new URL("../public/data/hsn_sac.json", import.meta.url))));
+assert.ok(directory.entries.length > 20000);
+assert.equal(directory.byCode.has("392410"), true);
+assert.equal(directory.byCode.has("392401"), false);
+assert.equal(mapHSN_UQC("392401").hsn_sc, "392401");
+assert.equal(searchHSN(directory, "392410")[0].code, "392410");
+assert.ok(searchHSN(directory, "tableware").some((item) => item.code === "392410"));
 assert.equal(gstinChecksum("08EKGPA4015M1Z8"), true);
 assert.equal(gstinChecksum("08EKGPA4015M1Z9"), false);
 const amounts = { txval: 100, iamt: 18, camt: 0, samt: 0, csamt: 0, rt: 18 };
@@ -46,13 +56,13 @@ assert.equal(
   filingChecks(output, rows, {
     periodConfirmed: "YES",
     hsnConfirmed: "YES",
-  }).every((c) => c.status === "pass"),
+  }, null, directory).every((c) => c.status === "pass"),
   true,
 );
 output.hsn.hsn_b2c[0].hsn_sc = "392401";
 assert.equal(
-  filingChecks(output, rows).some(
-    (c) => c.label === "Flagged source codes corrected" && c.status === "fail",
+  filingChecks(output, rows, {}, null, directory).some(
+    (c) => c.label === "Every HSN exists in the GST directory" && c.status === "fail",
   ),
   true,
 );

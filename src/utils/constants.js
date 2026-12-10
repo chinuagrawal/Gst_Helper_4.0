@@ -79,9 +79,6 @@ export function r2(v) {
 }
 
 export function mapHSN_UQC(hsn_code) {
-  if (String(hsn_code).trim() === '392401') {
-    return { hsn_sc: '3924', uqc: 'PCS' };
-  }
   return { hsn_sc: String(hsn_code).trim(), uqc: 'PCS' };
 }
 

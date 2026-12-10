@@ -1,7 +1,8 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { POS_TO_STATE } from "./utils/constants.js";
 import { reportBundle } from "./utils/reportDownloads.js";
 import { filingChecks } from "./utils/filingChecks.js";
+import { loadHSNDirectory, searchHSN } from "./utils/hsnDirectory.js";
 import "./FilingWorkflow.css";
 
 const money = (value) =>
@@ -61,9 +62,24 @@ export default function FilingWorkflow(p) {
   const [editCode, setEditCode] = useState("");
   const [replacement, setReplacement] = useState("");
   const [editError, setEditError] = useState("");
+  const [directory, setDirectory] = useState(null);
+  const [directoryError, setDirectoryError] = useState("");
   const [agreed, setAgreed] = useState(false);
   const heading = useRef(null);
   const output = p.output;
+  useEffect(() => {
+    let active = true;
+    loadHSNDirectory()
+      .then((data) => { if (active) { setDirectory(data); setDirectoryError(""); } })
+      .catch(() => { if (active) setDirectoryError("The HSN directory could not be loaded. Check your connection and retry."); });
+    return () => { active = false; };
+  }, []);
+  function retryDirectory() {
+    setDirectoryError("");
+    loadHSNDirectory()
+      .then((data) => { setDirectory(data); setDirectoryError(""); })
+      .catch(() => setDirectoryError("The HSN directory could not be loaded. Check your connection and retry."));
+  }
   const current = output ? (stage ?? 1) : 0;
   const hsn = output?.hsn?.hsn_b2c || [];
   const b2cs = output?.b2cs || [];
@@ -71,12 +87,12 @@ export default function FilingWorkflow(p) {
     g.docs.map((r) => ({ ...r, type: g.doc_typ })),
   );
   const eco = output?.supeco?.clttx || [];
-  const checks = filingChecks(output, p.rows, p.options, p.comparison);
+  const checks = filingChecks(output, p.rows, p.options, p.comparison, directory);
   const failures = checks.filter((c) => c.status === "fail");
   const confirmations = checks.filter(
     (c) => c.status === "review" && c.group !== "Documents issued",
   );
-  const ready = p.downloadAllowed && !failures.length && !confirmations.length;
+  const ready = p.downloadAllowed && !!directory && !failures.length && !confirmations.length;
   const disabled = !p.restored || p.loading;
   function go(next) {
     setStage(next);
@@ -564,8 +580,15 @@ export default function FilingWorkflow(p) {
                 </details>
                 <h3>HSN summary · Table 12</h3>
                 <p className="fw-small">
-                  Review product codes. Changes apply to this return; update the
-                  seller panel separately.
+                  Search the built-in GST HSN/SAC directory by code or product description.
+                  Confirm that the description matches your product. Changes apply to this
+                  return; update the seller panel separately.
+                </p>
+                <p className="fw-small">
+                  {directory
+                    ? `${directory.entries.length.toLocaleString("en-IN")} searchable codes · GST portal directory, downloaded ${directory.source.downloaded}`
+                    : directoryError || "Loading GST HSN/SAC directory…"}
+                  {directoryError && <button className="fw-link" onClick={retryDirectory}>Retry</button>}
                 </p>
                 <Table
                   headers={[
@@ -581,13 +604,13 @@ export default function FilingWorkflow(p) {
                   {hsn.map((r, i) => (
                     <tr
                       key={i}
-                      className={r.hsn_sc === "392401" ? "fw-flagged" : ""}
+                      className={directory && !directory.byCode.has(String(r.hsn_sc)) ? "fw-flagged" : ""}
                     >
                       <td>
                         <b>{r.hsn_sc}</b>
-                        {r.hsn_sc === "392401" && (
-                          <small>Correction needed</small>
-                        )}
+                        <small>{directory
+                          ? directory.byCode.get(String(r.hsn_sc))?.description || "Not found in GST directory"
+                          : "Directory loading…"}</small>
                       </td>
                       <td>{r.uqc}</td>
                       <td>{r.qty}</td>
@@ -614,25 +637,42 @@ export default function FilingWorkflow(p) {
                     className="fw-card fw-edit"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (!/^\d{4,8}$/.test(replacement)) {
-                        setEditError("Enter a 4 to 8 digit HSN code.");
+                      if (!directory?.byCode.has(replacement.trim())) {
+                        setEditError("Select an HSN/SAC code from the GST directory.");
                         return;
                       }
-                      if (p.onCorrection(editCode, replacement))
+                      if (p.onCorrection(editCode, replacement.trim()))
                         setEditCode("");
                     }}
                   >
                     <h3>Change HSN {editCode}</h3>
                     <label>
-                      Correct product code
+                      Search HSN/SAC code or product description
                       <input
                         autoFocus
-                        inputMode="numeric"
-                        maxLength={8}
+                        maxLength={100}
                         value={replacement}
-                        onChange={(e) => setReplacement(e.target.value.trim())}
+                        onChange={(e) => { setReplacement(e.target.value); setEditError(""); }}
                       />
                     </label>
+                    {directory && replacement.trim() && (
+                      <div className="fw-hsn-results" aria-label="HSN search results">
+                        {searchHSN(directory, replacement).map((item) => (
+                          <button
+                            type="button"
+                            key={item.code}
+                            className={replacement === item.code ? "fw-hsn-selected" : ""}
+                            onClick={() => { setReplacement(item.code); setEditError(""); }}
+                          >
+                            <b>{item.code}</b><span>{item.description}</span>
+                          </button>
+                        ))}
+                        {searchHSN(directory, replacement).length === 0 && (
+                          <p className="fw-small">No matching directory codes. Try another description.</p>
+                        )}
+                      </div>
+                    )}
+                    {directoryError && <p role="alert">{directoryError} <button type="button" onClick={retryDirectory}>Retry</button></p>}
                     {editError && <p role="alert">{editError}</p>}
                     <div className="fw-actions">
                       <button className="fw-primary" type="submit">
@@ -731,6 +771,10 @@ export default function FilingWorkflow(p) {
             )}
             {current === 2 && (
               <>
+                {!directory && <p className="fw-notice" role="status">
+                  {directoryError || "Loading GST HSN/SAC directory…"}
+                  {directoryError && <button className="fw-link" onClick={retryDirectory}>Retry</button>}
+                </p>}
                 <p className="fw-notice">
                   {failures.length
                     ? `${failures.length} check(s) need attention.`

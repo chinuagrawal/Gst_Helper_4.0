@@ -13,7 +13,7 @@ export function gstinChecksum(gstin = "") {
 }
 const total = (rows, field) =>
   rows.reduce((n, row) => n + Number(row[field] || 0), 0);
-export function filingChecks(output, rows, options = {}, comparison = null) {
+export function filingChecks(output, rows, options = {}, comparison = null, directory = null) {
   if (!output) return [];
   const hsn = output.hsn?.hsn_b2c || [];
   const b2cs = output.b2cs || [];
@@ -49,17 +49,17 @@ export function filingChecks(output, rows, options = {}, comparison = null) {
       hsn.every((r) => new RegExp(`^\\d{${minimum},8}$`).test(r.hsn_sc)),
       "Review the codes against the turnover selected.",
     ),
-    check(
+    ...(directory ? [check(
       "HSN codes",
-      "Flagged source codes corrected",
-      !hsn.some((r) => r.hsn_sc === "392401"),
-      "The reference flagged 392401. Choose the correct product code in Review; no correction is made automatically.",
-    ),
+      "Every HSN exists in the GST directory",
+      hsn.every((r) => directory.byCode.has(String(r.hsn_sc))),
+      `Missing codes: ${hsn.filter((r) => !directory.byCode.has(String(r.hsn_sc))).map((r) => r.hsn_sc).join(", ")}. Choose a valid code in Review.`,
+    )] : []),
     check(
       "HSN codes",
       "Product classifications reviewed",
       options.hsnConfirmed === "YES",
-      "Confirm HSN codes against your product records and the GST master. This app does not include a complete GST master database.",
+      "Confirm that each directory code describes the product you sold.",
       true,
     ),
     check(
